@@ -309,7 +309,7 @@ async function refresh(){
 }
 const briefingView=$('briefing-view');
 briefingView.addEventListener('cancel',event=>event.preventDefault());
-async function playBriefing({solo=false,onFinish}={}){
+async function playBriefing({solo=false,guest=false,onFinish}={}){
   if(briefingView.open)return;
   const video=briefingView.querySelector('video');
   const frame=briefingView.querySelector('canvas');
@@ -331,14 +331,14 @@ async function playBriefing({solo=false,onFinish}={}){
   const finish=async()=>{
     try{
       if(solo){if(document.fullscreenElement===briefingView)await document.exitFullscreen();}
-      else await update('briefing-shown');
+      else if(!guest)await update('briefing-shown');
       video.removeAttribute('src');video.load();
       if(source)URL.revokeObjectURL(source);
       frame.hidden=true;
       pending.clear();
       if(solo)await onFinish();
       briefingView.close();
-    }catch(error){waitForHost('Return to host management',error.message,finish);}
+    }catch(error){waitForHost('Finish briefing',error.message,finish);}
   };
   const startClip=async()=>{
     message.textContent=index===0?'Loading briefing…':'';
@@ -375,7 +375,7 @@ async function playBriefing({solo=false,onFinish}={}){
   const begin=async()=>{
     message.textContent='Loading briefing…';
     try{
-      if(!started){if(!solo)await update('briefing');started=true;}
+      if(!started){if(!solo&&!guest)await update('briefing');started=true;}
       prefetch(0);
       prefetch(1);
       await startClip();
@@ -401,7 +401,7 @@ function play(clips,title,finished){
   $('screen').append(box);start();
 }
 const endingView=$('ending-view');
-let viewedSolutionRoom='';
+let viewedSolutionRoom='', guestBriefingRoom='';
 function openEnding(){
   if(!endingView.open)endingView.showModal();
 }
@@ -432,10 +432,8 @@ async function playEnding(id,outcome){
     try{
       if(source)URL.revokeObjectURL(source);
       const name=reactionFiles[outcome]+'.mp4';
-      // Host and Solo use their signed-in session for native video streaming.
-      // Guests with a room credential still need the authenticated fetch.
-      source=secret?URL.createObjectURL(await (await readAsset(name)).blob()):undefined;
-      video.src=source||asset(name);
+      source=URL.createObjectURL(await (await readAsset(name)).blob());
+      video.src=source;
       await video.play();
       tools.replaceChildren();
     }catch(error){
@@ -447,8 +445,8 @@ async function playEnding(id,outcome){
       }else if(!video.error)unavailable(error);
     }
   };
-  const unavailable=()=>{
-    tools.replaceChildren(make('p','The reaction video could not be played.'),button('Retry video',start),button('Continue',finish));
+  const unavailable=error=>{
+    tools.replaceChildren(make('p',error instanceof Error?error.message:'The reaction video could not be played.'),button('Retry video',start),button('Continue',finish));
   };
   video.onended=finish;
   video.onerror=unavailable;
@@ -497,6 +495,10 @@ function render(next){
   $('rejoin').textContent=privateCode?'Private rejoin code · '+privateCode:secret?'Rejoin with your existing code to receive a six-character code.':'';
   const signature=JSON.stringify([state.phase,state.briefing,state.audit,state.outcome,state.reveal,state.reaction,state.licences,state.players,state.player?.files]);
   if(signature!==lastControls){lastControls=signature;renderControls();}
+  if(!isHost&&state.player&&state.briefing==='playing'&&guestBriefingRoom!==room){
+    guestBriefingRoom=room;
+    void playBriefing({guest:true});
+  }
   if(state.reaction?.active && activeReaction!==state.reaction.id){
     activeReaction=state.reaction.id;
     void playEnding(activeReaction,state.outcome);
