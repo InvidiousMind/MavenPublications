@@ -347,7 +347,9 @@ async function route({db,env,session:readSession,limited},request) {
       const {clips:briefing,transcript}=briefingForEdition(terminal,room.audioV07);
       const clip = briefing.find(entry=>entry.filename===name);
       const reactionFile = reactionFiles[room.outcome];
-      if (clip && (room.briefing==='playing' || (room.briefing==='shown' && clip.review_after_briefing))) {
+      // Guests may finish a briefing they started slightly behind the host.
+      const guestBriefingGrace=guest&&Date.now()<(room.briefingGuestUntil??0);
+      if (clip && (room.briefing==='playing' || (room.briefing==='shown' && (clip.review_after_briefing||guestBriefingGrace)))) {
         objectKey = isTerminalBriefingAsset(name)?terminalKey(name):(clip.scope==='shared'?'shared':episode)+'/'+name;
       } else if ((name===transcript && room.briefing==='shown') || name===credit) {
         objectKey = isTerminalBriefingAsset(name)?terminalKey(name):episode+'/'+name;
@@ -392,6 +394,7 @@ async function route({db,env,session:readSession,limited},request) {
         case 'briefing-shown':
           if (room.briefing!=='playing') return error('The briefing is not playing.',409);
           room.briefing='shown';
+          room.briefingGuestUntil=Date.now()+120000;
           break;
         case 'start':
           if (!covered || room.briefing!=='shown' || room.phase!=='briefing') return error('Complete the briefing and assign all six files.',409);
