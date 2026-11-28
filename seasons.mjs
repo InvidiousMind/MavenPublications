@@ -158,14 +158,15 @@ async function route({db,env,session:readSession,limited},request) {
   }
   if (action === 'product') {
     if (!await seasonsProductAccess(db,session)) return error('Active Episode 1 product access required.',403);
-    const {briefingForEdition,credit} = await import('./seasons-content.mjs');
+    const {briefingForEdition,credit,reactionFiles} = await import('./seasons-content.mjs');
     const terminal=await db.get('seasons:active-edition')==='terminal-v02';
     const audioV07=terminal&&!!bucket&&(await Promise.all(v07Files.map(name=>bucket.head(terminalKey(name))))).every(Boolean);
     const {clips,transcript}=briefingForEdition(terminal,audioV07);
     const progressKey='seasons:solo:'+session.userId;
+    const auditUnlocked = progress=>progress.shown&&fileNumbers.every(file=>progress.journals[file]?.complete);
     const state = progress=>({
       clips,transcript,credit,terminal,shown:!!progress.shown,
-      audit:fileNumbers.every(file=>progress.journals[file]?.complete),
+      audit:!!auditUnlocked(progress),
       player:{files:fileNumbers,journals:progress.journals,images:terminal?[...terminalImages]:[],
         prompts:Object.fromEntries(fileNumbers.map(file=>[file,journals[file-1][2]]))}
     });
@@ -188,11 +189,15 @@ async function route({db,env,session:readSession,limited},request) {
     if(!name)return json(state(progress));
     const clip=clips.find(clip=>clip.filename===name);
     const allowed=['start.pdf','journals.pdf',...fileNumbers.map(n=>'case-'+n+'.pdf'),transcript,credit];
-    if(name==='audit.pdf'&&fileNumbers.every(file=>progress.journals[file]?.complete))allowed.push(name);
+    const conclusionMedia=Object.values(reactionFiles).some(file=>name===file+'.mp4');
+    if(auditUnlocked(progress)){
+      allowed.push('audit.pdf','solution.pdf');
+      if(conclusionMedia)allowed.push(name);
+    }
     if(!clip&&(!progress.shown||(!allowed.includes(name)&&!(terminal&&terminalImages.has(name)))))
       return error('This material is restricted.',403);
     const key=terminal&&(terminalPdfs.test(name)||terminalImages.has(name)||isTerminalBriefingAsset(name))
-      ?terminalKey(name):(clip?.scope==='shared'?'shared':episode)+'/'+name;
+      ?terminalKey(name):(conclusionMedia||clip?.scope==='shared'?'shared':episode)+'/'+name;
     return bucket?fileResponse(bucket,key,request):error('Private media storage is not configured.',503);
   }
   if (action === 'redeem-licence' && post) {

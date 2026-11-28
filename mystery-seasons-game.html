@@ -406,10 +406,7 @@ function openEnding(){
   if(!endingView.open)endingView.showModal();
 }
 function chooseOutcome(outcome){
-  openEnding();
-  endingView.querySelector('.ending-tools').textContent='Loading Chief Vance’s reaction…';
-  endingView.requestFullscreen?.().catch(()=>{});
-  return update('outcome',{outcome}).catch(error=>{endingView.close();throw error;});
+  return update('outcome',{outcome});
 }
 endingView.addEventListener('cancel',event=>event.preventDefault());
 async function playEnding(id,outcome){
@@ -420,12 +417,12 @@ async function playEnding(id,outcome){
     tools.replaceChildren();
     video.pause();
     try{
-      if(isHost)await update('reaction-shown',{id});
+      if(isHost&&!isProduct)await update('reaction-shown',{id});
       video.removeAttribute('src');video.load();
       if(source)URL.revokeObjectURL(source);
       if(document.fullscreenElement===endingView)await document.exitFullscreen().catch(()=>{});
       endingView.close();
-      if(!isHost)void refresh();
+      if(!isHost&&!isProduct)void refresh();
     }catch(error){
       tools.append(make('p',error.message),button('Try again',finish));
     }
@@ -434,13 +431,21 @@ async function playEnding(id,outcome){
     tools.textContent='Loading Chief Vance’s reaction…';
     try{
       if(source)URL.revokeObjectURL(source);
-      source=URL.createObjectURL(await (await readAsset(reactionFiles[outcome]+'.mp4')).blob());
-      video.src=source;
+      const name=reactionFiles[outcome]+'.mp4';
+      // Host and Solo use their signed-in session for native video streaming.
+      // Guests with a room credential still need the authenticated fetch.
+      source=secret?URL.createObjectURL(await (await readAsset(name)).blob()):undefined;
+      video.src=source||asset(name);
+      await video.play();
       tools.replaceChildren();
-      await video.play().catch(()=>{
-        tools.append(button('Play reaction',async()=>{await video.play();tools.replaceChildren();}));
-      });
-    }catch(error){unavailable();}
+    }catch(error){
+      if(error.name==='NotAllowedError'){
+        tools.replaceChildren(button('Play reaction',async()=>{
+          try{await video.play();tools.replaceChildren();}
+          catch(cause){unavailable(cause);}
+        }));
+      }else if(!video.error)unavailable(error);
+    }
   };
   const unavailable=()=>{
     tools.replaceChildren(make('p','The reaction video could not be played.'),button('Retry video',start),button('Continue',finish));
@@ -639,7 +644,7 @@ function renderControls(){
 }
 function renderWorkspace(player){
   const root=$('workspace');
-  const [previousCases,previousJournal]=root.children;
+  const [previousCases,previousJournal,previousConclusion]=root.children;
   root.replaceChildren();
   const cases=make('details'), journalMenu=make('details');
   cases.open=!!previousCases?.open;
@@ -666,7 +671,18 @@ function renderWorkspace(player){
   const pane=make('div'), journal=make('section');
   pane.className='case-panel';
   cases.append(pane);
-  if(state.audit)cases.append(link('Open Evidence Audit','audit.pdf'));
+  if(state.audit){
+    if(isProduct){
+      const conclusion=make('details');
+      conclusion.open=previousConclusion?.open??true;
+      conclusion.append(make('summary','Conclusion'),link('Open Evidence Audit','audit.pdf'),link('Open Solution','solution.pdf'));
+      const outcomes=make('div');outcomes.className='actions';
+      for(const [label,outcome] of [['Right','CORRECT'],['Wrong — Keep Investigating','WRONG_RETRY'],['Convict Anyway','CONVICT_ANYWAY']]){
+        outcomes.append(button(label,()=>playEnding(null,outcome)));
+      }
+      conclusion.append(outcomes);root.append(conclusion);
+    }else cases.append(link('Open Evidence Audit','audit.pdf'));
+  }
   if(terminalEdition)journal.className='mpd-paper';
   journalMenu.append(journal);
   let evidencePicker;
