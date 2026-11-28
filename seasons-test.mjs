@@ -93,6 +93,7 @@ assert.equal((await assign(first,detail.accessRevision,productGrant)).status,409
 const updated = await accountDetails(first);
 const expires = updated.products.find(p=>p.key==='seasons:product').expires;
 assert.equal(new Date(expires).getUTCFullYear(),new Date().getUTCFullYear()+1);
+for (const name of Object.values(reactionFiles)) await upload('shared',name+'.mp4');
 const dashboard = await (await call('/api/account/me',{cookie:host})).json();
 const episodeCards=dashboard.items.filter(item=>item.productId==='maven-mystery-seasons');
 assert.equal(episodeCards.length,1);
@@ -104,6 +105,9 @@ assert.equal((await call(path('product'),{cookie:host,body:{type:'briefing-shown
 const resumedDashboard=await (await call('/api/account/me',{cookie:host})).json();
 assert.equal(resumedDashboard.items.find(i=>i.productId==='maven-mystery-seasons').solo.started,true);
 assert.equal((await call(path('product',{name:'audit.pdf'}),{cookie:host})).status,403);
+for(const name of ['solution.pdf',reactionFiles.CORRECT+'.mp4']){
+  assert.equal((await call(path('product',{name}),{cookie:host})).status,403);
+}
 for(let file=1;file<=6;file++){
   const response=await call(path('product'),{cookie:host,body:{type:'journal',file,answers:['A','B','C','D'],references:[[1,2],[],[],[]],complete:true}});
   assert.equal(response.status,200);
@@ -111,7 +115,12 @@ for(let file=1;file<=6;file++){
 }
 assert.equal((await call(path('product',{name:'audit.pdf'}),{cookie:host})).status,200);
 assert.equal((await call(path('product',{name:'case-1.pdf'}),{cookie:host})).status,200);
-assert.equal((await call(path('product',{name:'solution.pdf'}),{cookie:host})).status,403);
+assert.equal((await call(path('product',{name:'solution.pdf'}),{cookie:host})).status,200);
+for(const name of Object.values(reactionFiles)){
+  const clip=await call(path('product',{name:name+'.mp4'}),{cookie:host});
+  assert.equal(clip.status,200);
+  assert.equal(clip.headers.get('content-type'),'video/mp4');
+}
 assert.equal((await call(path('product',{name:'host-guide.pdf'}),{cookie:host})).status,403);
 assert.equal((await call(path('product',{name:'case-1.pdf'}),{cookie:other})).status,403);
 assert.equal((await assign(first,updated.accessRevision,[{key:'seasons:product',enabled:false}])).status,200);
@@ -126,7 +135,6 @@ assert.equal(terminalClips.length,11);
 assert.deepEqual(terminalClips.map(clip=>clip.review_after_briefing),briefing.map(clip=>clip.review_after_briefing));
 await upload('shared',briefing[0].filename);
 await upload('episode',briefing[5].filename);
-for (const name of Object.values(reactionFiles)) await upload('shared',name+'.mp4');
 assert.equal((await call(path('admin/asset',{group:'episode',slot:'S0001_E01',name:'solution.pdf'}),{cookie:host,body:bytes})).status,403);
 assert.equal((await call(path('admin/terminal-release'),{cookie:admin,body:{}})).status,409);
 const room=await (await call(path('create',{edition:'terminal-v02'}),{cookie:host,body:{}})).json();
@@ -219,6 +227,7 @@ assert.equal((await command('resume')).status,200);
 assert.equal((await command('submit')).status,200);
 reaction=await (await command('outcome',{outcome:'CORRECT'})).json();
 assert.equal(reaction.phase,'closed');
+assert.equal((await play(reactionFiles.CORRECT+'.mp4',{cookie:host})).status,200);
 assert.equal((await play(reactionFiles.CORRECT+'.mp4',{guest})).status,200);
 const licencePlayer=reaction.players[0].id;
 assert.equal((await command('licence',{player:licencePlayer,period:'week'})).status,409);
@@ -246,6 +255,7 @@ assert.equal((await alternateAction('assign',{player:alternateRoster.players[0].
 for (const step of ['briefing','briefing-shown','start','audit','submit']) assert.equal((await alternateAction(step)).status,200);
 const conviction=await (await alternateAction('outcome',{outcome:'CONVICT_ANYWAY'})).json();
 assert.equal(conviction.phase,'closed');
+assert.equal((await call(path('asset',{room:alternate.code,name:reactionFiles.CONVICT_ANYWAY+'.mp4'}),{cookie:host})).status,200);
 assert.equal((await alternateAction('reaction-shown',{id:conviction.reaction.id})).status,200);
 const yearPlayer=alternateRoster.players[0].id;
 const year=(await (await alternateAction('licence',{player:yearPlayer,period:'year'})).json()).licences[yearPlayer];
