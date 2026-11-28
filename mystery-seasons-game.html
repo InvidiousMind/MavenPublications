@@ -97,6 +97,7 @@ body:has(.host-session) main>h1,.host-session h2,.host-session h3,body:has(.host
 .journal-references button{margin:0}
 #pdf-journals-back{order:-1}
 #ending-view video{width:100%;height:100%;object-fit:contain}
+#ending-view.host-ending video{position:absolute;inset:0;display:block;max-width:none;background:#080b10}
 .ending-tools{position:absolute;inset:auto 1rem 1rem;background:#080b10;color:white;text-align:center;padding:.5rem}
 .ending-tools:empty{display:none}
 .licence-row{margin-block:.75rem;overflow-wrap:anywhere}
@@ -401,6 +402,7 @@ function play(clips,title,finished){
   $('screen').append(box);start();
 }
 const endingView=$('ending-view');
+endingView.classList.toggle('host-ending',isHost&&!isProduct);
 let viewedSolutionRoom='', guestBriefingRoom='';
 function openEnding(){
   if(!endingView.open)endingView.showModal();
