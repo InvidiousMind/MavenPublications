@@ -81,7 +81,39 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
 <button id="seasons-code" type="button">Generate host confirmation code</button>
 <output id="seasons-code-output"></output>
 </div></section>
-<section id="view-notes" class="admin-view" hidden><p class="eyebrow">Products / Digital study guides</p><h2 class="view-title">MAVEN Notes</h2><p>Upload self-contained HTML topic notes and resource packets. Choose a level, pack, and resource. Upload as a draft to preview it, then publish when ready.</p><div class="toolbar"><label>Level<select id="notes-admin-level"></select></label><label>Pack<select id="notes-admin-pack"></select></label><a id="notes-admin-public" href="/maven-notes" class="file-link" target="_blank" rel="noopener">View member collection ↗</a></div><p id="notes-admin-status" role="status" aria-live="polite"></p><div class="box"><h3>Upload or replace a resource</h3><form id="notes-admin-form"><label for="notes-admin-slot">Resource</label><select id="notes-admin-slot"></select><div id="notes-admin-custom" hidden><label for="notes-admin-id">Resource ID</label><input id="notes-admin-id" placeholder="unit-13" pattern="[a-z0-9][a-z0-9-]{0,59}" maxlength="60"><label for="notes-admin-category">Section</label><select id="notes-admin-category"><option value="units">Units</option><option value="extras">Extra Materials</option><option value="interactive">Interactive App</option></select><label for="notes-admin-order">Display order</label><input id="notes-admin-order" type="number" min="1" max="500" value="13"></div><label for="notes-admin-title">Display title</label><input id="notes-admin-title" maxlength="160" required><label class="pdf-picker" for="notes-admin-file"><span>Select HTML from Files</span><input id="notes-admin-file" type="file" accept=".html,text/html" required></label><p class="small">One HTML file per resource, up to 10 MB. Embed images and audio, or use stable HTTPS media links. Local companion files are not uploaded.</p><label><input id="notes-admin-publish" type="checkbox" style="width:auto"> Publish immediately</label><button>Upload privately</button></form></div><div class="box"><h3>Resources in this pack</h3><p class="small">Drafts are visible only in admin previews. Published resources are available to members with this pack, collection access, or VIP membership. Existing access is preserved when a resource is replaced.</p><div id="notes-admin-list"></div></div><p class="small">Grant packs through Accounts → select a member → MAVEN Notes, or issue a pack code in Buyer access. The existing whole collection product still covers every level and pack.</p></section><section id="view-cards" class="admin-view" hidden><p class="eyebrow">Products</p><h2 class="view-title">MAVEN Cards</h2><p>Select a collection to upload its private HTML flashcards app or issue access codes. Each code opens one collection for 12 calendar months.</p><div class="box talks-level-picker"><h3>MAVEN Talks</h3><p>Six separate level packs, with 180 questions in each. Select a level to upload its private app or create a product code.</p><div class="toolbar"><button type="button" class="secondary" data-talks-level="maven-talks-a1">A1 · 180 questions</button><button type="button" class="secondary" data-talks-level="maven-talks-a2">A2 · 180 questions</button><button type="button" class="secondary" data-talks-level="maven-talks-b1">B1 · 180 questions</button><button type="button" class="secondary" data-talks-level="maven-talks-b2">B2 · 180 questions</button><button type="button" class="secondary" data-talks-level="maven-talks-c1">C1 · 180 questions</button><button type="button" class="secondary" data-talks-level="maven-talks-c2">C2 · 180 questions</button></div></div><label for="card-app-product">Collection</label><select id="card-app-product"><option value="maven-talks">MAVEN Talks original collection</option><optgroup label="MAVEN Talks level packs"><option value="maven-talks-a1">MAVEN Talks A1 · 180 questions</option><option value="maven-talks-a2">MAVEN Talks A2 · 180 questions</option><option value="maven-talks-b1">MAVEN Talks B1 · 180 questions</option><option value="maven-talks-b2">MAVEN Talks B2 · 180 questions</option><option value="maven-talks-c1">MAVEN Talks C1 · 180 questions</option><option value="maven-talks-c2">MAVEN Talks C2 · 180 questions</option></optgroup><option value="maven-sat">MAVEN SAT</option><option value="maven-toefl">MAVEN TOEFL</option><option value="maven-ielts">MAVEN IELTS</option></select><div class="box"><h3>Private flashcards app</h3><p>When a collection app is ready, upload its HTML file here. Uploading a replacement updates the app without changing its access codes.</p><form id="card-app-form"><label for="card-app-html" class="pdf-picker"><span>Select flashcards HTML from Files</span><input id="card-app-html" type="file" name="file" required></label><p id="card-app-selected" class="small">No HTML file selected.</p><button>Upload app privately</button></form><p id="card-app-status" role="status" aria-live="polite"></p></div><a id="issue-cards-code" class="action-link" href="#access">Add collection access code</a> <a id="preview-cards-app" class="file-link" href="/play/maven-talks" target="_blank" rel="noopener">Preview app ↗</a></section><section id="view-jeopardy" class="admin-view" hidden><p class="eyebrow">Products</p><h2 class="view-title">MAVEN Speaking Jeopardy</h2><p>Six separate level apps, A1 to C2, with 180 questions and six game boards per level. Select a collection to upload its app, preview it, or create an access code. Each code opens its selected collection for 12 calendar months.</p><div class="box"><label for="game-product">Game collection</label><select id="game-product"><option value="speaking-jeopardy">Original mixed level collection</option><option value="speaking-jeopardy-a1">MAVEN Speaking Jeopardy A1</option><option value="speaking-jeopardy-a2">MAVEN Speaking Jeopardy A2</option><option value="speaking-jeopardy-b1">MAVEN Speaking Jeopardy B1</option><option value="speaking-jeopardy-b2">MAVEN Speaking Jeopardy B2</option><option value="speaking-jeopardy-c1">MAVEN Speaking Jeopardy C1</option><option value="speaking-jeopardy-c2">MAVEN Speaking Jeopardy C2</option></select><h3>Private game file</h3><p>Upload the MAVEN Speaking Jeopardy HTML file once to make the game available. Upload a replacement here whenever you update it. The file stays in private storage.</p><form id="game-upload-form"><label for="game-html" class="pdf-picker"><span>Select game HTML from Files</span><input id="game-html" name="file" type="file" required></label><p id="game-selected" class="small">No HTML file selected.</p><button id="game-upload-submit">Upload game privately</button></form><p id="game-upload-status" role="status" aria-live="polite"></p></div><div class="toolbar"><a id="issue-jeopardy-code" class="action-link" href="#access">Add game access code</a><a id="preview-jeopardy-game" class="file-link" href="/play/speaking-jeopardy" target="_blank" rel="noopener">Preview game ↗</a><a class="file-link" href="/speaking-jeopardy" target="_blank" rel="noopener">View product page ↗</a></div><div class="box"><h3>Upload all six levels</h3><p>Select the six MAVEN level HTML files together. Each filename must include its level, such as MAVEN_A1_Jeopardy_Offline.html. Each file will go to its matching level.</p><form id="game-bulk-form"><label for="game-bulk-html" class="pdf-picker"><span>Select level HTML files</span><input id="game-bulk-html" type="file" multiple accept=".html,text/html" required></label><button>Upload selected levels privately</button></form><p id="game-bulk-status" class="small" role="status" aria-live="polite"></p></div><p>Manage issued game codes in Buyer access. You can revoke them there and delete revoked access.</p></section><section id="view-mysteries" class="admin-view" hidden>
+<section id="view-notes" class="admin-view" hidden><p class="eyebrow">Products / Digital study guides</p><h2 class="view-title">MAVEN Notes</h2><p>Upload self-contained HTML topic notes and resource packets. Choose a level, pack, and resource. Upload as a draft to preview it, then publish when ready.</p><div class="toolbar"><label>Level<select id="notes-admin-level"></select></label><label>Pack<select id="notes-admin-pack"></select></label><a id="notes-admin-public" href="/maven-notes" class="file-link" target="_blank" rel="noopener">View member collection ↗</a></div><p id="notes-admin-status" role="status" aria-live="polite"></p><div class="box"><h3>Upload or replace a resource</h3><form id="notes-admin-form"><label for="notes-admin-slot">Resource</label><select id="notes-admin-slot"></select><div id="notes-admin-custom" hidden><label for="notes-admin-id">Resource ID</label><input id="notes-admin-id" placeholder="unit-13" pattern="[a-z0-9][a-z0-9-]{0,59}" maxlength="60"><label for="notes-admin-category">Section</label><select id="notes-admin-category"><option value="units">Units</option><option value="extras">Extra Materials</option><option value="interactive">Interactive App</option></select><label for="notes-admin-order">Display order</label><input id="notes-admin-order" type="number" min="1" max="500" value="13"></div><label for="notes-admin-title">Display title</label><input id="notes-admin-title" maxlength="160" required><label class="pdf-picker" for="notes-admin-file"><span>Select HTML from Files</span><input id="notes-admin-file" type="file" accept=".html,text/html" required></label><p class="small">One HTML file per resource, up to 10 MB. Embed images and audio, or use stable HTTPS media links. Local companion files are not uploaded.</p><label><input id="notes-admin-publish" type="checkbox" style="width:auto"> Publish immediately</label><button>Upload privately</button></form></div><div class="box"><h3>Resources in this pack</h3><p class="small">Drafts are visible only in admin previews. Published resources are available to members with this pack, collection access, or VIP membership. Existing access is preserved when a resource is replaced.</p><div id="notes-admin-list"></div></div><p class="small">Grant packs through Accounts → select a member → MAVEN Notes, or issue a pack code in Buyer access. The existing whole collection product still covers every level and pack.</p></section><section id="view-cards" class="admin-view" hidden>
+<p class="eyebrow">Products</p><h2 class="view-title">MAVEN Cards</h2>
+<p>Create sections and items, then upload a private HTML app for each item.</p>
+<div class="box">
+ <form id="card-section-form">
+  <label for="card-section-title">New section name</label>
+  <input id="card-section-title" maxlength="60" placeholder="e.g. Business English" required>
+  <button>Create section</button>
+ </form>
+</div>
+<div class="box">
+ <label for="card-section">Section</label><select id="card-section"></select>
+ <form id="card-item-form">
+  <label for="card-item-title">New item name</label>
+  <input id="card-item-title" maxlength="60" placeholder="e.g. Band 6" required>
+  <button>Create item</button>
+ </form>
+</div>
+<div class="box">
+ <label for="card-app-product">Item</label><select id="card-app-product"></select>
+ <form id="card-app-form" hidden>
+  <label for="card-app-html" class="pdf-picker"><span>Select HTML from Files</span><input id="card-app-html" type="file" accept=".html,text/html" required></label>
+  <p id="card-app-selected" class="small">No HTML file selected.</p>
+  <p class="small">Uploading makes this item available to members with access and lists its title on the MAVEN Cards page.</p>
+  <button>Upload or replace app</button>
+ </form>
+ <p id="card-app-status" role="status" aria-live="polite"></p>
+ <div class="toolbar" id="card-app-actions" hidden>
+  <a id="issue-cards-code" class="action-link" href="#access">Create access code</a>
+  <a id="preview-cards-app" class="file-link" target="_blank" rel="noopener">Preview app ↗</a>
+ </div>
+</div>
+</section><section id="view-jeopardy" class="admin-view" hidden><p class="eyebrow">Products</p><h2 class="view-title">MAVEN Speaking Jeopardy</h2><p>Six separate level apps, A1 to C2, with 180 questions and six game boards per level. Select a collection to upload its app, preview it, or create an access code. Each code opens its selected collection for 12 calendar months.</p><div class="box"><label for="game-product">Game collection</label><select id="game-product"><option value="speaking-jeopardy">Original mixed level collection</option><option value="speaking-jeopardy-a1">MAVEN Speaking Jeopardy A1</option><option value="speaking-jeopardy-a2">MAVEN Speaking Jeopardy A2</option><option value="speaking-jeopardy-b1">MAVEN Speaking Jeopardy B1</option><option value="speaking-jeopardy-b2">MAVEN Speaking Jeopardy B2</option><option value="speaking-jeopardy-c1">MAVEN Speaking Jeopardy C1</option><option value="speaking-jeopardy-c2">MAVEN Speaking Jeopardy C2</option></select><h3>Private game file</h3><p>Upload the MAVEN Speaking Jeopardy HTML file once to make the game available. Upload a replacement here whenever you update it. The file stays in private storage.</p><form id="game-upload-form"><label for="game-html" class="pdf-picker"><span>Select game HTML from Files</span><input id="game-html" name="file" type="file" required></label><p id="game-selected" class="small">No HTML file selected.</p><button id="game-upload-submit">Upload game privately</button></form><p id="game-upload-status" role="status" aria-live="polite"></p></div><div class="toolbar"><a id="issue-jeopardy-code" class="action-link" href="#access">Add game access code</a><a id="preview-jeopardy-game" class="file-link" href="/play/speaking-jeopardy" target="_blank" rel="noopener">Preview game ↗</a><a class="file-link" href="/speaking-jeopardy" target="_blank" rel="noopener">View product page ↗</a></div><div class="box"><h3>Upload all six levels</h3><p>Select the six MAVEN level HTML files together. Each filename must include its level, such as MAVEN_A1_Jeopardy_Offline.html. Each file will go to its matching level.</p><form id="game-bulk-form"><label for="game-bulk-html" class="pdf-picker"><span>Select level HTML files</span><input id="game-bulk-html" type="file" multiple accept=".html,text/html" required></label><button>Upload selected levels privately</button></form><p id="game-bulk-status" class="small" role="status" aria-live="polite"></p></div><p>Manage issued game codes in Buyer access. You can revoke them there and delete revoked access.</p></section><section id="view-mysteries" class="admin-view" hidden>
    <p class="eyebrow">Products</p><h2 class="view-title">MAVEN Classic Mysteries</h2>
    <p>Add a case, edit its details, or manage its PDFs. Only published cases appear on the website.</p>
    <div class="toolbar"><a class="action-link" href="#products/mysteries/new">Add new case</a><button id="arrange-cases" type="button" class="secondary" aria-expanded="false" aria-controls="case-order-panel">Arrange website order</button></div>
@@ -107,7 +139,7 @@ async function api(path,data){const opt={credentials:'same-origin'};if(data!==un
 function wire(form,action){$(form).addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter||$(form).querySelector('button');const report=(text,error=false)=>{if(form==='#upload-form'){$('#upload-feedback').textContent=text;$('#upload-feedback').classList.toggle('error',error);}else if(form==='#case-form'){$('#case-feedback').textContent=text;$('#case-feedback').classList.toggle('error',error);}else say(text,error);};button.disabled=true;report('Working…');try{await action();if(form==='#upload-form')report('File uploaded privately.');}catch(e){report(e.message,true);}finally{button.disabled=form==='#upload-form'&&!$('#pdf').files.length;}});}
 function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
 function logoutView(){for(const id of ['#admin','#buyer','#logout'])$(id).hidden=true;$('#login').hidden=false;document.body.classList.remove('admin-session');}
-async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([codes(),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
+async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
 
 let caseRecords=[],orderDraft=[],activeCaseKey=null,orderSaving=false,lastAdminPath=null;
 const slugify=text=>text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
@@ -188,10 +220,10 @@ function renderAdminRoute(){
  if(path==='products'){view='products';crumbs=[['Products']];}
  else if(path==='products/seasons'){view='seasons';renderSeasonsUploads();crumbs=[['Products','products'],['MAVEN Mystery Seasons']];}
  else if(path==='products/notes'){loadNotesAdmin();view='notes';crumbs=[['Products','products'],['MAVEN Notes']];}
- else if(path==='products/cards'){cardAppStatus();view='cards';crumbs=[['Products','products'],['MAVEN Cards']];}
+ else if(path==='products/cards'){loadCardCatalogue().catch(e=>say(e.message,true));view='cards';crumbs=[['Products','products'],['MAVEN Cards']];}
  else if(path==='products/jeopardy'){gameStatus();view='jeopardy';crumbs=[['Products','products'],['MAVEN Speaking Jeopardy']];}
  else if(path==='products/mysteries'){view='mysteries';crumbs=[['Products','products'],['MAVEN Classic Mysteries']];}
- else if(path==='access'){view='access';crumbs=[['Buyer access']];}
+ else if(path==='access'){buyerCardOptions().catch(e=>say(e.message,true));view='access';crumbs=[['Buyer access']];}
  else if(path==='settings'){view='settings';crumbs=[['Settings']];}
  else if(path==='accounts'||(parts[0]==='accounts'&&parts.length===2&&/^[a-f0-9]{48}$/.test(parts[1]))){view='accounts';crumbs=[['Accounts','accounts']];accountRoute(parts[1]||null);}
  else if(path==='products/mysteries/new'||path==='products/mysteries/new/files'||(parts[0]==='products'&&parts[1]==='mysteries'&&parts[2]==='cases'&&parts[3]&&parts.length<=5&&(!parts[4]||parts[4]==='files'))){
@@ -245,12 +277,85 @@ wire('#game-upload-form',async()=>{const product=$('#game-product').value,file=$
 wire('#game-bulk-form',async()=>{const files=[...$('#game-bulk-html').files];if(!files.length||files.length>6)throw Error('Select one to six level HTML files.');const seen=new Set(),uploads=files.map(file=>{const match=file.name.match(/(?:^|[_ -])(a1|a2|b1|b2|c1|c2)(?=[_ .-]|$)/i);if(!match||!file.size||file.size>2*1024*1024||!/\.html$/i.test(file.name))throw Error('Choose level HTML files up to 2 MB, with A1, A2, B1, B2, C1 or C2 in each filename.');const level=match[1].toLowerCase();if(seen.has(level))throw Error('Select only one HTML file per level.');seen.add(level);return{file,level};});const done=[];for(const {file,level}of uploads){$('#game-bulk-status').textContent='Uploading '+level.toUpperCase()+'… Completed: '+(done.join(', ')||'none');const data=new FormData();data.append('file',file);await api('admin/game?product=speaking-jeopardy-'+level,data);done.push(level.toUpperCase());$('#game-bulk-status').textContent='Uploaded privately: '+done.join(', ');}$('#game-bulk-html').value='';await gameStatus();say(done.length+' Jeopardy level apps uploaded privately.');});
 const productNames={"speaking-jeopardy-a1":"MAVEN Speaking Jeopardy A1","speaking-jeopardy-a2":"MAVEN Speaking Jeopardy A2","speaking-jeopardy-b1":"MAVEN Speaking Jeopardy B1","speaking-jeopardy-b2":"MAVEN Speaking Jeopardy B2","speaking-jeopardy-c1":"MAVEN Speaking Jeopardy C1","speaking-jeopardy-c2":"MAVEN Speaking Jeopardy C2","maven-talks-a1":"MAVEN Talks A1","maven-talks-a2":"MAVEN Talks A2","maven-talks-b1":"MAVEN Talks B1","maven-talks-b2":"MAVEN Talks B2","maven-talks-c1":"MAVEN Talks C1","maven-talks-c2":"MAVEN Talks C2","speaking-jeopardy": "MAVEN Speaking Jeopardy", "maven-talks": "MAVEN Talks", "maven-sat": "MAVEN SAT", "maven-toefl": "MAVEN TOEFL", "maven-ielts": "MAVEN IELTS"};
 let cardStatusRequest=0;
-async function cardAppStatus(){const product=$('#card-app-product').value,request=++cardStatusRequest;document.querySelectorAll('[data-talks-level]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.talksLevel===product)));$('#preview-cards-app').href='/play/'+product;$('#card-app-status').textContent='Checking app status…';try{const r=await api('admin/card-app?product='+encodeURIComponent(product));if(request!==cardStatusRequest)return;$('#card-app-status').textContent=(productNames[product]||'Collection')+': '+(r.ready?'App ready. Uploaded '+new Date(r.updated).toLocaleString()+'.':'Upload the matching HTML flashcards app to make this product available.');}catch(e){if(request===cardStatusRequest)$('#card-app-status').textContent=e.message;}}
-document.querySelectorAll('[data-talks-level]').forEach(button=>button.onclick=()=>{$('#card-app-product').value=button.dataset.talksLevel;$('#card-app-html').value='';$('#card-app-selected').textContent='No HTML file selected.';cardAppStatus();});
-$('#card-app-product').value='maven-talks';$('#card-app-product').addEventListener('change',()=>{$('#card-app-html').value='';$('#card-app-selected').textContent='No HTML file selected.';cardAppStatus();});
-$('#card-app-html').addEventListener('change',()=>{$('#card-app-selected').textContent=$('#card-app-html').files[0]?.name||'No HTML file selected.';});
-wire('#card-app-form',async()=>{const product=$('#card-app-product').value,file=$('#card-app-html').files[0];if(!file||file.size>2*1024*1024||!/\.html$/i.test(file.name))throw Error('Choose a flashcards HTML app up to 2 MB.');const data=new FormData();data.append('file',file);await api('admin/card-app?product='+encodeURIComponent(product),data);if($('#card-app-product').value===product){$('#card-app-html').value='';$('#card-app-selected').textContent='No HTML file selected.';await cardAppStatus();}say(productNames[product]+' app uploaded privately.');});
-$('#issue-cards-code').onclick=()=>{$('#access-product').value=$('#card-app-product').value;accessProduct();};
+let cardCatalogue;
+function cardOptions(select,items,selected){
+ select.replaceChildren(...items.map(({id,title})=>new Option(title,id)));
+ if(items.some(item=>item.id===selected))select.value=selected;
+}
+async function buyerCardOptions(){
+ const catalogue=await api('admin/card-catalogue');
+ const select=$('#access-product');
+ for(const item of catalogue.items){
+  if(!item.id.startsWith('maven-cards--'))continue;
+  const title=catalogue.sections.find(section=>section.id===item.section).title+' / '+item.title;
+  productNames[item.id]=title;
+  if(!Array.from(select.options).some(option=>option.value===item.id))select.add(new Option(title,item.id));
+ }
+}
+async function loadCardCatalogue(section=$('#card-section').value,item=$('#card-app-product').value){
+ cardCatalogue=await api('admin/card-catalogue');
+ cardOptions($('#card-section'),cardCatalogue.sections,section);
+ selectCardSection(item);
+}
+function selectCardSection(item){
+ const section=$('#card-section').value;
+ cardOptions($('#card-app-product'),cardCatalogue.items.filter(row=>row.section===section),item);
+ selectCardItem();
+}
+function selectCardItem(){
+ $('#card-app-html').value='';
+ $('#card-app-selected').textContent='No HTML file selected.';
+ cardAppStatus();
+}
+async function cardAppStatus(){
+ const product=$('#card-app-product').value,request=++cardStatusRequest;
+ $('#card-app-form').hidden=!product;
+ $('#card-app-actions').hidden=true;
+ $('#card-app-status').textContent=product?'Checking app status…':'Create an item in this section to upload an app.';
+ if(!product)return;
+ $('#preview-cards-app').href='/play/'+product;
+ try{
+  const r=await api('admin/card-app?product='+encodeURIComponent(product));
+  if(request!==cardStatusRequest)return;
+  $('#card-app-actions').hidden=false;
+  $('#preview-cards-app').hidden=!r.ready;
+  $('#card-app-status').textContent=r.ready?'App ready. Uploaded '+new Date(r.updated).toLocaleString()+'.':'Waiting for an HTML upload.';
+ }catch(e){if(request===cardStatusRequest)$('#card-app-status').textContent=e.message;}
+}
+$('#card-section').onchange=()=>selectCardSection();
+$('#card-app-product').onchange=selectCardItem;
+wire('#card-section-form',async()=>{
+ const {id}=await api('admin/card-catalogue',{action:'section',title:$('#card-section-title').value});
+ $('#card-section-title').value='';
+ await loadCardCatalogue(id);
+ say('Section created.');
+});
+wire('#card-item-form',async()=>{
+ const section=$('#card-section').value;
+ const {id}=await api('admin/card-catalogue',{action:'item',section,title:$('#card-item-title').value});
+ $('#card-item-title').value='';
+ await loadCardCatalogue(section,id);
+ say('Item created. Choose its HTML file to upload.');
+});
+$('#card-app-html').onchange=()=>{$('#card-app-selected').textContent=$('#card-app-html').files[0]?.name||'No HTML file selected.';};
+wire('#card-app-form',async()=>{
+ const product=$('#card-app-product').value,file=$('#card-app-html').files[0];
+ if(!file||file.size>20*1024*1024||!file.name.toLowerCase().endsWith('.html'))throw Error('Choose a flashcards HTML app up to 20 MB.');
+ const data=new FormData();data.append('file',file);
+ await api('admin/card-app?product='+encodeURIComponent(product),data);
+ if($('#card-app-product').value===product)selectCardItem();
+ say('App uploaded privately.');
+});
+$('#issue-cards-code').onclick=async e=>{
+ e.preventDefault();
+ const product=$('#card-app-product').value;
+ try{
+  await buyerCardOptions();
+  $('#access-product').value=product;
+  accessProduct();
+  location.hash='access';
+ }catch(error){say(error.message,true);}
+};
 function accessProduct(){const game=$('#access-product').value!=='mysteries';$('#case-id').hidden=game;$('#case-id').required=!game;$('#access-case-label').hidden=game;$('#access-duration-help').textContent='A code opens '+(game?(productNames[$('#access-product').value]||'one product'):'one case')+' for 12 calendar months from the purchase date, unless revoked earlier. Custom codes need at least 16 letters, digits or hyphens.';}
 $('#access-product').value='mysteries';$('#access-product').addEventListener('change',accessProduct);accessProduct();
 $('#issue-jeopardy-code').onclick=()=>{$('#access-product').value=$('#game-product').value;accessProduct();};
