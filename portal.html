@@ -51,9 +51,27 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
    <div class="box"><h3>Your next step</h3><p>Open Products to select a product and manage its content and files.</p><a class="action-link" href="#products">Open products</a></div>
   </section>
   <section id="view-products" class="admin-view" hidden>
-   <p class="eyebrow">Catalogue</p><h2 class="view-title">Products</h2><p>Select a product to open its management panel.</p>
-   <a class="product-card" href="#products/mysteries"><span class="product-icon" aria-hidden="true">M</span><span><strong>MAVEN Classic Mysteries</strong><span>Manage cases, arrange their website order, and upload private PDFs.</span></span><span aria-hidden="true">→</span></a>
-  <a class="product-card" href="#products/cards"><span class="product-icon" aria-hidden="true">C</span><span><strong>MAVEN Cards</strong><span>Manage flashcards apps and issue collection access codes.</span></span><span aria-hidden="true">→</span></a><a class="product-card" href="#products/notes"><span class="product-icon" aria-hidden="true">N</span><span><strong>MAVEN Notes</strong><span>Manage six levels, three packs, units, and supporting HTML resources.</span></span><span aria-hidden="true">↗</span></a><a class="product-card" href="#products/jeopardy"><span class="product-icon" aria-hidden="true">J</span><span><strong>MAVEN Speaking Jeopardy</strong><span>Issue access codes for all five classroom game boards.</span></span><span aria-hidden="true">→</span></a><a class="product-card" href="#products/seasons"><span class="product-icon" aria-hidden="true">S</span><span><strong>MAVEN Mystery Seasons</strong><span>Manage seasons, specials, shared media and host access.</span></span><span aria-hidden="true">→</span></a></section>
+   <h2 class="view-title">Products</h2>
+   <div id="product-tree-path" class="toolbar" aria-label="Product path"></div>
+   <h3 id="product-tree-title">Main products</h3>
+   <div id="product-tree-list"></div>
+   <p id="product-tree-feedback" role="status"></p>
+   <div class="box">
+    <form id="product-tree-create">
+     <label for="product-tree-kind">Add</label><select id="product-tree-kind"></select>
+     <label for="product-tree-name">Title</label><input id="product-tree-name" maxlength="100" required>
+     <button>Create</button>
+    </form>
+   </div>
+   <div class="box" id="product-tree-upload" hidden>
+    <form id="product-tree-file-form">
+     <label for="product-tree-file">App HTML</label><input id="product-tree-file" type="file" accept=".html,text/html" required>
+     <button>Upload or replace app</button>
+    </form>
+    <p id="product-tree-file-status" role="status"></p>
+    <a id="product-tree-preview" target="_blank" rel="noopener" hidden>Preview app</a>
+   </div>
+  </section>
   <section id="view-seasons" class="admin-view" hidden>
 <p class="eyebrow">Products</p><h2 class="view-title">MAVEN Mystery Seasons</h2>
 <div class="box">
@@ -139,7 +157,7 @@ async function api(path,data){const opt={credentials:'same-origin'};if(data!==un
 function wire(form,action){$(form).addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter||$(form).querySelector('button');const report=(text,error=false)=>{if(form==='#upload-form'){$('#upload-feedback').textContent=text;$('#upload-feedback').classList.toggle('error',error);}else if(form==='#case-form'){$('#case-feedback').textContent=text;$('#case-feedback').classList.toggle('error',error);}else say(text,error);};button.disabled=true;report('Working…');try{await action();if(form==='#upload-form')report('File uploaded privately.');}catch(e){report(e.message,true);}finally{button.disabled=form==='#upload-form'&&!$('#pdf').files.length;}});}
 function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
 function logoutView(){for(const id of ['#admin','#buyer','#logout'])$(id).hidden=true;$('#login').hidden=false;document.body.classList.remove('admin-session');}
-async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
+async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/catalogue-app-[a-f0-9]{48}$/.test(me.destination||'')||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
 
 let caseRecords=[],orderDraft=[],activeCaseKey=null,orderSaving=false,lastAdminPath=null;
 const slugify=text=>text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
@@ -217,7 +235,7 @@ function renderAdminRoute(){
  if($('#admin').hidden)return;
  const path=location.hash.slice(1)||'overview',parts=path.split('/');
  let view='overview',crumbs=[['Overview']];
- if(path==='products'){view='products';crumbs=[['Products']];}
+ if(path==='products'||(parts[0]==='products'&&parts[1]==='catalogue')){view='products';crumbs=[['Products']];loadProductTree(parts[2]||null);}
  else if(path==='products/seasons'){view='seasons';renderSeasonsUploads();crumbs=[['Products','products'],['MAVEN Mystery Seasons']];}
  else if(path==='products/notes'){loadNotesAdmin();view='notes';crumbs=[['Products','products'],['MAVEN Notes']];}
  else if(path==='products/cards'){loadCardCatalogue().catch(e=>say(e.message,true));view='cards';crumbs=[['Products','products'],['MAVEN Cards']];}
@@ -242,6 +260,84 @@ function renderAdminRoute(){
  for(const [id,match]of [['overview',view==='overview'],['products',['products','seasons','notes','mysteries','jeopardy','cards','case'].includes(view)],['access',view==='access'],['settings',view==='settings'],['accounts',view==='accounts']]){const a=$('#nav-'+id);if(match)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
  breadcrumb(crumbs);if(path!==lastAdminPath){window.scrollTo(0,0);lastAdminPath=path;}
 }
+let productTreeRequest=0,selectedProduct=null;
+function productTreeLink(title,id){
+ const link=node('a',title);
+ link.href=id?'#products/catalogue/'+encodeURIComponent(id):'#products';
+ return link;
+}
+async function loadProductTree(encoded){
+ const request=++productTreeRequest;
+ let id=null;
+ try{id=encoded?decodeURIComponent(encoded):null;}catch{go('products');return;}
+ const feedback=$('#product-tree-feedback');
+ feedback.textContent='Loading products…';
+ $('#product-tree-create').hidden=true;
+ $('#product-tree-upload').hidden=true;
+ try{
+  const {nodes}=await api('admin/products');
+  if(request!==productTreeRequest)return;
+  const rows=new Map(nodes.map(row=>[row.id,row]));
+  const current=rows.get(id);
+  if(id&&!current){go('products');return;}
+  if(selectedProduct?.id!==current?.id)$('#product-tree-file').value='';
+  selectedProduct=current||null;
+  const list=$('#product-tree-list'),path=$('#product-tree-path');
+  list.replaceChildren();path.replaceChildren(productTreeLink('Main products'));
+  const parents=[];
+  for(let entry=current;entry;entry=rows.get(entry.parent))parents.unshift(entry);
+  for(const entry of parents)path.append(productTreeLink(entry.title,entry.id));
+  $('#product-tree-title').textContent=current?.title||'Main products';
+  if(current){
+   const toggle=node('button',current.archived?'Restore':'Archive');
+   toggle.type='button';toggle.className='secondary';
+   toggle.onclick=async()=>{
+    toggle.disabled=true;
+    try{
+     await api('admin/products',{action:current.archived?'restore':'archive',id});
+     await loadProductTree(encoded);
+    }catch(error){feedback.textContent=error.message;toggle.disabled=false;}
+   };
+   list.append(toggle);
+   if(current.panel&&current.panel!=='cards'){
+    const link=node('a','Open '+current.title+' tools');link.href='#products/'+current.panel;link.className='action-link';list.append(link);
+   }
+  }
+  const children=nodes.filter(row=>row.parent===id);
+  for(const child of children){
+   const link=productTreeLink(child.title+(child.inactive?' (Archived)':''),child.id);
+   link.className='product-card';list.append(link);
+  }
+  if(!children.length)list.append(node('p','No entries yet.'));
+  $('#product-tree-create').hidden=!!current?.inactive;
+  $('#product-tree-kind').replaceChildren(...(id?[new Option('Subcategory','category'),new Option('HTML app','app')]:[new Option('Main product','product')]));
+  $('#product-tree-upload').hidden=!current?.upload||current.inactive;
+  feedback.textContent=current?.inactive?'Archived. Existing buyers retain access.':'';
+  if(current?.upload&&!current.inactive){
+   const status=$('#product-tree-file-status'),preview=$('#product-tree-preview');
+   preview.hidden=true;status.textContent='Checking upload…';
+   const result=await api('admin/'+(current.upload==='game'?'game':'card-app')+'?product='+encodeURIComponent(id));
+   if(request!==productTreeRequest)return;
+   status.textContent=result.ready?'App uploaded.':'Choose a self-contained HTML file.';
+   preview.href='/play/'+id;preview.hidden=!result.ready;
+  }
+ }catch(error){if(request===productTreeRequest)feedback.textContent=error.message;}
+}
+wire('#product-tree-create',async()=>{
+ const {id}=await api('admin/products',{action:'create',parent:selectedProduct?.id||null,kind:$('#product-tree-kind').value,title:$('#product-tree-name').value});
+ $('#product-tree-name').value='';
+ go('products/catalogue/'+encodeURIComponent(id));
+ say('Entry created.');
+});
+wire('#product-tree-file-form',async()=>{
+ const current=selectedProduct,file=$('#product-tree-file').files[0],data=new FormData();
+ if(!current?.upload||!file)throw Error('Choose an HTML file.');
+ data.append('file',file);
+ await api('admin/'+(current.upload==='game'?'game':'card-app')+'?product='+encodeURIComponent(current.id),data);
+ $('#product-tree-file').value='';
+ if(current.id===selectedProduct?.id)await loadProductTree(encodeURIComponent(current.id));
+ say('App uploaded.');
+});
 window.addEventListener('hashchange',renderAdminRoute);
 async function cases(preferred){
  const r=await api('admin/cases');caseRecords=r.cases;
@@ -285,11 +381,14 @@ function cardOptions(select,items,selected){
 async function buyerCardOptions(){
  const catalogue=await api('admin/card-catalogue');
  const select=$('#access-product');
- for(const item of catalogue.items){
-  if(!item.id.startsWith('maven-cards--'))continue;
-  const title=catalogue.sections.find(section=>section.id===item.section).title+' / '+item.title;
+ const {nodes}=await api('admin/products');
+ for(const item of [...catalogue.items,...nodes.filter(node=>node.id.startsWith('catalogue-app-')).map(node=>({...node,section:null}))]){
+  if(!item.id.startsWith('maven-cards--')&&!item.id.startsWith('catalogue-app-'))continue;
+  const title=item.section?catalogue.sections.find(section=>section.id===item.section).title+' / '+item.title:item.title;
   productNames[item.id]=title;
-  if(!Array.from(select.options).some(option=>option.value===item.id))select.add(new Option(title,item.id));
+  let option=Array.from(select.options).find(option=>option.value===item.id);
+  if(!option){option=new Option(title,item.id);select.add(option);}
+  option.disabled=!!item.inactive;
  }
 }
 async function loadCardCatalogue(section=$('#card-section').value,item=$('#card-app-product').value){
@@ -395,7 +494,7 @@ function renderManagedProducts(){
  const matches=matchingEntries.filter(entry=>!entry.product.seasonsAccess);
  if(matchingEntries.some(entry=>entry.product.seasonsAccess))matches.push(seasonEntries);
  const pages=Math.max(1,Math.ceil(matches.length/managedPageSize));managedPage=Math.min(managedPage,pages);const start=(managedPage-1)*managedPageSize,area=$('#managed-products');area.replaceChildren();
- function renderAccessRow(entry){const {product}=entry,pending=entry.selected!==product.enabled,status=accessStatus(product),row=node('article','');row.className='access-product-row';const copy=node('div','');copy.className='access-product-copy';copy.append(node('small',accessCategory(product)),node('h4',product.title));const badge=node('span',status==='active'?'Active':status==='expired'?'Expired':status==='revoked'?'Revoked':'Not unlocked');badge.className='access-product-status '+status;copy.append(badge);const meta=product.vipAccess?'VIP access · No expiry':product.expires?(status==='active'?'Access ends ':status==='expired'?'Expired on ':'Previous expiry ')+accessDate(product.expires):product.caseStatus?'Case status: '+product.caseStatus:'Ready to grant access';copy.append(node('p',meta));if(product.enabled&&!product.vipAccess)copy.append(node('p',product.codeAccess&&product.directAccess?'Access code and admin grant':product.codeAccess?'Activated with a product code':'Granted by admin'));if(pending){const draft=node('p',entry.selected?product.seasonsAccess?'Pending: grant for one year':'Pending: grant until '+$('#managed-expiry').value:'Pending: revoke all access to this product');draft.className='access-draft';copy.append(draft);}const button=node('button',pending?'Undo change':product.enabled?'Revoke access':product.key==='seasons:host'?'Assign host · 1 year':product.key==='seasons:product'?'Assign Solo · 1 year':status==='available'?'Grant access':'Grant again');if(managedData.vip&&!product.seasonsAccess){button.disabled=true;if(product.vipAccess)button.textContent='Included with VIP';}button.type='button';button.className=entry.selected&&!pending?'access-revoke':'secondary';button.setAttribute('aria-label',button.textContent+' to '+product.title);button.onclick=()=>{entry.selected=pending?product.enabled:!product.enabled;accessDirty();renderManagedProducts();};row.append(copy,button);return row;}
+ function renderAccessRow(entry){const {product}=entry,pending=entry.selected!==product.enabled,status=accessStatus(product),row=node('article','');row.className='access-product-row';const copy=node('div','');copy.className='access-product-copy';copy.append(node('small',accessCategory(product)),node('h4',product.title));const badge=node('span',status==='active'?'Active':status==='expired'?'Expired':status==='revoked'?'Revoked':'Not unlocked');badge.className='access-product-status '+status;copy.append(badge);const meta=product.vipAccess?'VIP access · No expiry':product.expires?(status==='active'?'Access ends ':status==='expired'?'Expired on ':'Previous expiry ')+accessDate(product.expires):product.caseStatus?'Case status: '+product.caseStatus:'Ready to grant access';copy.append(node('p',meta));if(product.enabled&&!product.vipAccess)copy.append(node('p',product.codeAccess&&product.directAccess?'Access code and admin grant':product.codeAccess?'Activated with a product code':'Granted by admin'));if(pending){const draft=node('p',entry.selected?product.seasonsAccess?'Pending: grant for one year':'Pending: grant until '+$('#managed-expiry').value:'Pending: revoke all access to this product');draft.className='access-draft';copy.append(draft);}const button=node('button',pending?'Undo change':product.enabled?'Revoke access':product.key==='seasons:host'?'Assign host · 1 year':product.key==='seasons:product'?'Assign Solo · 1 year':status==='available'?'Grant access':'Grant again');if(product.archived&&!product.enabled){button.disabled=true;button.textContent='Archived';}if(managedData.vip&&!product.seasonsAccess){button.disabled=true;if(product.vipAccess)button.textContent='Included with VIP';}button.type='button';button.className=entry.selected&&!pending?'access-revoke':'secondary';button.setAttribute('aria-label',button.textContent+' to '+product.title);button.onclick=()=>{entry.selected=pending?product.enabled:!product.enabled;accessDirty();renderManagedProducts();};row.append(copy,button);return row;}
  for(const entry of matches.slice(start,start+managedPageSize)){
   if(!Array.isArray(entry)){area.append(renderAccessRow(entry));continue;}
   const episode=node('section','');

@@ -1,3 +1,4 @@
+import {archiveKey} from './product-tree.mjs';
 import {v07Files} from './seasons-content.mjs';
 import { journals } from './seasons-journals.mjs';
 const episode = 'S0001_E01';
@@ -142,6 +143,7 @@ async function route({db,env,session:readSession,limited},request) {
     if (!post || !['admin/grant','admin/code'].includes(action)) return error('Unknown admin action.',404);
     const data = await request.json();
     if (action === 'admin/code') {
+      if((await Promise.all(['seasons','seasons:s1','seasons:s1:e1','seasons:host'].map(id=>db.get(archiveKey(id))))).some(Boolean))return error('Restore host access before issuing new codes.',409);
       const code = 'MAVEN-HOST-'+token().toUpperCase();
       await db.put('seasons:code:'+await digest(code),{episode,created:Date.now()});
       return json({code});
@@ -152,6 +154,7 @@ async function route({db,env,session:readSession,limited},request) {
       await db.delete('seasons:host:'+data.member);
       return json({ok:true});
     }
+    if((await Promise.all(['seasons','seasons:s1','seasons:s1:e1','seasons:host'].map(id=>db.get(archiveKey(id))))).some(Boolean))return error('Restore host access before granting new access.',409);
     const expires = yearFromNow();
     await db.put('seasons:host:'+data.member,{episode,expires});
     return json({expires});
