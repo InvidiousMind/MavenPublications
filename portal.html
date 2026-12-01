@@ -56,20 +56,23 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
    <h3 id="product-tree-title">Main products</h3>
    <div id="product-tree-list"></div>
    <p id="product-tree-feedback" role="status"></p>
-   <div class="box">
-    <form id="product-tree-create">
-     <label for="product-tree-kind">Add</label><select id="product-tree-kind"></select>
-     <label for="product-tree-name">Title</label><input id="product-tree-name" maxlength="100" required>
-     <button>Create</button>
-    </form>
-   </div>
    <div class="box" id="product-tree-upload" hidden>
+    <h4 id="product-tree-upload-heading">Upload HTML app</h4>
     <form id="product-tree-file-form">
      <label for="product-tree-file">App HTML</label><input id="product-tree-file" type="file" accept=".html,text/html" required>
      <button>Upload or replace app</button>
     </form>
     <p id="product-tree-file-status" role="status"></p>
     <a id="product-tree-preview" target="_blank" rel="noopener" hidden>Preview app</a>
+   </div>
+   <div class="box">
+    <form id="product-tree-create">
+     <label for="product-tree-kind">Add</label><select id="product-tree-kind"></select>
+     <label for="product-tree-name">Title</label><input id="product-tree-name" maxlength="100" required>
+     <p id="product-tree-create-help" class="small">Choose what to create and give it a title.</p>
+     <button id="product-tree-create-button">Create</button>
+     <p id="product-tree-create-status" role="status"></p>
+    </form>
    </div>
   </section>
   <section id="view-seasons" class="admin-view" hidden>
@@ -154,7 +157,7 @@ $('#purchase-date').value=new Date(Date.now()+10800000).toISOString().slice(0,10
 if(isAdmin){$('#title').textContent='MAVEN admin portal.';$('#intro').textContent='Sign in with your master code to manage buyer access and private case files.';$('#eyebrow').textContent='MAVEN / Administration';$('#mode-link').textContent='Buyer access';$('#mode-link').href='/portal.html';$('#login-form label').textContent='Master code';}
 function say(text,error=false){$('#message').textContent=text;$('#message').classList.toggle('error',error);}
 async function api(path,data){const opt={credentials:'same-origin'};if(data!==undefined){opt.method='POST';if(data instanceof FormData)opt.body=data;else{opt.headers={'content-type':'application/json'};opt.body=JSON.stringify(data);}}const r=await fetch('/api/'+path,opt);const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed.');return j;}
-function wire(form,action){$(form).addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter||$(form).querySelector('button');const report=(text,error=false)=>{if(form==='#upload-form'){$('#upload-feedback').textContent=text;$('#upload-feedback').classList.toggle('error',error);}else if(form==='#case-form'){$('#case-feedback').textContent=text;$('#case-feedback').classList.toggle('error',error);}else say(text,error);};button.disabled=true;report('Working…');try{await action();if(form==='#upload-form')report('File uploaded privately.');}catch(e){report(e.message,true);}finally{button.disabled=form==='#upload-form'&&!$('#pdf').files.length;}});}
+function wire(form,action){$(form).addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter||$(form).querySelector('button');const report=(text,error=false)=>{if(form==='#upload-form'){$('#upload-feedback').textContent=text;$('#upload-feedback').classList.toggle('error',error);}else if(form==='#case-form'){$('#case-feedback').textContent=text;$('#case-feedback').classList.toggle('error',error);}else if(form==='#product-tree-create'||form==='#product-tree-file-form'){const status=$(form==='#product-tree-create'?'#product-tree-create-status':'#product-tree-file-status');status.textContent=text;status.classList.toggle('error',error);}else say(text,error);};button.disabled=true;report('Working…');try{await action();if(form==='#upload-form')report('File uploaded privately.');}catch(e){report(e.message,true);}finally{button.disabled=form==='#upload-form'&&!$('#pdf').files.length;}});}
 function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
 function logoutView(){for(const id of ['#admin','#buyer','#logout'])$(id).hidden=true;$('#login').hidden=false;document.body.classList.remove('admin-session');}
 async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/catalogue-app-[a-f0-9]{48}$/.test(me.destination||'')||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
@@ -280,7 +283,7 @@ async function loadProductTree(encoded){
   const rows=new Map(nodes.map(row=>[row.id,row]));
   const current=rows.get(id);
   if(id&&!current){go('products');return;}
-  if(selectedProduct?.id!==current?.id)$('#product-tree-file').value='';
+  if(selectedProduct?.id!==current?.id){$('#product-tree-file').value='';$('#product-tree-create-status').textContent='';}
   selectedProduct=current||null;
   const list=$('#product-tree-list'),path=$('#product-tree-path');
   list.replaceChildren();path.replaceChildren(productTreeLink('Main products'));
@@ -308,10 +311,12 @@ async function loadProductTree(encoded){
    const link=productTreeLink(child.title+(child.inactive?' (Archived)':''),child.id);
    link.className='product-card';list.append(link);
   }
-  if(!children.length)list.append(node('p','No entries yet.'));
+  if(!children.length&&!current?.upload)list.append(node('p','No entries yet.'));
   $('#product-tree-create').hidden=!!current?.inactive;
   $('#product-tree-kind').replaceChildren(...(id?[new Option('Subcategory','category'),new Option('HTML app','app')]:[new Option('Main product','product')]));
+  updateProductCreateLabel();
   $('#product-tree-upload').hidden=!current?.upload||current.inactive;
+  $('#product-tree-upload-heading').textContent=current?.upload?'Upload HTML for '+current.title:'Upload HTML app';
   feedback.textContent=current?.inactive?'Archived. Existing buyers retain access.':'';
   if(current?.upload&&!current.inactive){
    const status=$('#product-tree-file-status'),preview=$('#product-tree-preview');
@@ -321,13 +326,22 @@ async function loadProductTree(encoded){
    status.textContent=result.ready?'App uploaded.':'Choose a self-contained HTML file.';
    preview.href='/play/'+id;preview.hidden=!result.ready;
   }
- }catch(error){if(request===productTreeRequest)feedback.textContent=error.message;}
+ }catch(error){if(request===productTreeRequest){const status=$('#product-tree-upload').hidden?feedback:$('#product-tree-file-status');status.textContent=error.message;}}
 }
+function updateProductCreateLabel(){
+ const kind=$('#product-tree-kind').value;
+ const labels={app:'HTML app',category:'subcategory',product:'main product'};
+ $('#product-tree-create-button').textContent='Create '+labels[kind];
+ $('#product-tree-create-help').textContent=kind==='app'?'Create the app entry first. Its HTML file picker will open on the next screen.':'Create a group for apps and subcategories.';
+}
+$('#product-tree-kind').addEventListener('change',updateProductCreateLabel);
 wire('#product-tree-create',async()=>{
- const {id}=await api('admin/products',{action:'create',parent:selectedProduct?.id||null,kind:$('#product-tree-kind').value,title:$('#product-tree-name').value});
+ const kind=$('#product-tree-kind').value;
+ const {id}=await api('admin/products',{action:'create',parent:selectedProduct?.id||null,kind,title:$('#product-tree-name').value});
  $('#product-tree-name').value='';
+ $('#product-tree-create-status').textContent='';
  go('products/catalogue/'+encodeURIComponent(id));
- say('Entry created.');
+ say(kind==='app'?'App created. Choose its HTML file below.':'Group created.');
 });
 wire('#product-tree-file-form',async()=>{
  const current=selectedProduct,file=$('#product-tree-file').files[0],data=new FormData();

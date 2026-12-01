@@ -101,8 +101,12 @@ export class CaseVault{
     !(parent===null?kind==='product':nodes.has(parent)&&['category','app'].includes(kind)))
     return json({error:'Choose a parent and enter a title of up to 100 characters.'},400);
    if(parent&&productArchived(nodes,parent))return json({error:'Restore the parent before adding entries.'},409);
-   if([...nodes.values()].some(node=>node.parent===parent&&node.title.toLowerCase()===title.toLowerCase()))
-    return json({error:'An entry with that title already exists here.'},409);
+   const existing=[...nodes.values()].find(node=>node.parent===parent&&node.title.toLowerCase()===title.toLowerCase());
+   if(existing){
+    const type=existing.upload?'HTML app':existing.kind==='category'?'subcategory':'entry';
+    const action=existing.archived?(kind==='app'&&!existing.upload?'Use a different title for the HTML app.':'Open it above and choose Restore, or use a different title.'):'Open it above or use a different title.';
+    return json({error:(existing.archived?'An archived ':'An existing ')+type+' already uses this title. '+action},409);
+   }
    const newId=(kind==='app'?'catalogue-app-':'catalogue-node-')+random();
    await tx.put(productNodeKey(newId),{id:newId,parent,title,kind,...(kind==='app'?{upload:'card'}:{})});
    return json({id:newId},201);
