@@ -59,7 +59,8 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
    <div class="box" id="product-tree-upload" hidden>
     <h4 id="product-tree-upload-heading">Upload HTML app</h4>
     <form id="product-tree-file-form">
-     <label for="product-tree-file">App HTML</label><input id="product-tree-file" type="file" accept=".html,text/html" required>
+     <label for="product-tree-file" class="pdf-picker"><span>Select HTML from Files</span><input id="product-tree-file" type="file" aria-describedby="product-tree-file-name" required></label>
+     <p id="product-tree-file-name" class="small" aria-live="polite">No file selected.</p>
      <button>Upload or replace app</button>
     </form>
     <p id="product-tree-file-status" role="status"></p>
@@ -283,7 +284,7 @@ async function loadProductTree(encoded){
   const rows=new Map(nodes.map(row=>[row.id,row]));
   const current=rows.get(id);
   if(id&&!current){go('products');return;}
-  if(selectedProduct?.id!==current?.id){$('#product-tree-file').value='';$('#product-tree-create-status').textContent='';}
+  if(selectedProduct?.id!==current?.id){$('#product-tree-file').value='';$('#product-tree-file-name').textContent='No file selected.';$('#product-tree-create-status').textContent='';}
   selectedProduct=current||null;
   const list=$('#product-tree-list'),path=$('#product-tree-path');
   list.replaceChildren();path.replaceChildren(productTreeLink('Main products'));
@@ -343,12 +344,16 @@ wire('#product-tree-create',async()=>{
  go('products/catalogue/'+encodeURIComponent(id));
  say(kind==='app'?'App created. Choose its HTML file below.':'Group created.');
 });
+$('#product-tree-file').addEventListener('change',()=>{
+ $('#product-tree-file-name').textContent=$('#product-tree-file').files[0]?.name||'No file selected.';
+});
 wire('#product-tree-file-form',async()=>{
  const current=selectedProduct,file=$('#product-tree-file').files[0],data=new FormData();
- if(!current?.upload||!file)throw Error('Choose an HTML file.');
+ if(!current?.upload||!file||!/\.html$/i.test(file.name))throw Error('Choose a file ending in .html.');
  data.append('file',file);
  await api('admin/'+(current.upload==='game'?'game':'card-app')+'?product='+encodeURIComponent(current.id),data);
  $('#product-tree-file').value='';
+ $('#product-tree-file-name').textContent='No file selected.';
  if(current.id===selectedProduct?.id)await loadProductTree(encodeURIComponent(current.id));
  say('App uploaded.');
 });
