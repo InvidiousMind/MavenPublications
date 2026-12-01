@@ -90,10 +90,17 @@ export class CaseVault{
   const {action,id,parent=null,title:input,kind}=await req.json();
   return this.db.transaction(async tx=>{
    const nodes=await this.productTree(tx);
+   const hasActiveSibling=(parent,title,exclude)=>[...nodes.values()].some(node=>
+    node.id!==exclude&&!node.archived&&node.parent===parent&&node.title.toLowerCase()===title.toLowerCase());
    if(action==='archive'||action==='restore'){
-    if(!nodes.has(id))return json({error:'Select an existing entry.'},404);
+    const entry=nodes.get(id);
+    if(!entry)return json({error:'Select an existing entry.'},404);
     if(action==='archive')await tx.put(archiveKey(id),true);
-    else await tx.delete(archiveKey(id));
+    else{
+     if(entry.archived&&hasActiveSibling(entry.parent,entry.title,id))
+      return json({error:'An active entry already uses this title. Archive that entry before restoring this one.'},409);
+     await tx.delete(archiveKey(id));
+    }
     return json({id});
    }
    const title=typeof input==='string'?input.trim():'';
@@ -101,12 +108,7 @@ export class CaseVault{
     !(parent===null?kind==='product':nodes.has(parent)&&['category','app'].includes(kind)))
     return json({error:'Choose a parent and enter a title of up to 100 characters.'},400);
    if(parent&&productArchived(nodes,parent))return json({error:'Restore the parent before adding entries.'},409);
-   const existing=[...nodes.values()].find(node=>node.parent===parent&&node.title.toLowerCase()===title.toLowerCase());
-   if(existing){
-    const type=existing.upload?'HTML app':existing.kind==='category'?'subcategory':'entry';
-    const action=existing.archived?(kind==='app'&&!existing.upload?'Use a different title for the HTML app.':'Open it above and choose Restore, or use a different title.'):'Open it above or use a different title.';
-    return json({error:(existing.archived?'An archived ':'An existing ')+type+' already uses this title. '+action},409);
-   }
+   if(hasActiveSibling(parent,title))return json({error:'An active entry already uses this title. Open it above or use a different title.'},409);
    const newId=(kind==='app'?'catalogue-app-':'catalogue-node-')+random();
    await tx.put(productNodeKey(newId),{id:newId,parent,title,kind,...(kind==='app'?{upload:'card'}:{})});
    return json({id:newId},201);
