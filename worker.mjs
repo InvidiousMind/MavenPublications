@@ -1,3 +1,4 @@
+import {catalogueBackup} from './catalogue-backup.mjs';
 import {productRoots,catalogueApp,productNodeKey,archiveKey,findProductRoot,productArchived} from './product-tree.mjs';
 import { seasonsRoute, seasonsHostAccess, seasonsProductAccess, yearFromNow } from './seasons.mjs';
 import {noteLevels,notePacks,noteProducts,isNotesProduct,noteSlots,validNotes,notesDestination} from './notes-catalogue.mjs';
@@ -291,6 +292,7 @@ export class CaseVault{
  const meta={id,title,category,order,version:random(),size:bytes.length,chunks:Math.ceil(bytes.length/65536),status:form.get('published')==='true'?'published':'draft',updated:Date.now()};let full=false;
  await this.db.transaction(async tx=>{const old=await tx.get(key);if(!old&&(await tx.list({prefix:'notes:'+level+':'+pack+':',limit:500})).size>=500){full=true;return;}for(let i=0;i<meta.chunks;i++)await tx.put('notes-chunk:'+meta.version+':'+i,bytes.slice(i*65536,(i+1)*65536));await tx.put(key,meta);if(old)for(let i=0;i<old.chunks;i++)await tx.delete('notes-chunk:'+old.version+':'+i);});return full?json({error:'This pack has reached 500 resources.'},409):json({ok:true,status:meta.status});
  }
+ if(p==='/api/admin/catalogue-backup'&&!post)return catalogueBackup(this,u.searchParams);
  if(p==='/api/admin/products')return this.catalogueRoute(req,post);
  if(p==='/api/admin/card-catalogue'){
   if(!post)return json(await this.cardCatalogue());

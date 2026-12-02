@@ -97,3 +97,17 @@ assert.equal((await call('/play/maven-ielts',undefined,sessions.get('maven-ielts
 assert.equal((await call(products,{action:'restore',id:'cards:ielts'},admin)).status,200);
 let assetRead=false;const env={VAULT:{idFromName(){return 'vault';},get(){return vault;}},ASSETS:{fetch(){assetRead=true;return new Response('Public asset');}}};r=await worker.fetch(new Request('https://maven.test/play/maven-ielts'),env);assert.equal(r.status,303);assert.equal(assetRead,false);
 console.log('PASS: legacy and configurable card collections, code destinations, private HTML apps, cross-product isolation, missing app handling, admin uploads, revocation, expiry and worker routing.');
+
+const backupPath='/api/admin/catalogue-backup';
+assert.equal((await call(backupPath)).status,401);
+assert.equal((await call(backupPath,undefined,member)).status,403);
+const backup=await (await call(backupPath,undefined,admin)).json();
+assert.ok(backup.catalogue.some(item=>item.id===app));
+assert.ok(backup.files.every(file=>!/^account:|^buyer:/.test(file.key)));
+const backupApp=backup.files.find(file=>file.key==='card-app:'+app);
+const savedApp=await call(backupApp.url,undefined,admin);
+assert.equal(savedApp.status,200);
+assert.match(savedApp.headers.get('content-disposition'),/^attachment;/);
+assert.equal(await savedApp.text(),'<html><h1>Task 1</h1></html>');
+assert.equal((await call(backupPath+'?key=account:'+memberId,undefined,admin)).status,404);
+assert.equal((await call(backupPath+'?key='+encodeURIComponent(backupApp.key)+'&version=old',undefined,admin)).status,409);
