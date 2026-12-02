@@ -59,7 +59,12 @@ export class CaseVault{
    items:[...Object.entries(cardProducts).map(([id,title])=>({id,title,section:id.split('-')[1]})),...items.values()]
   };
  }
- async productTree(db=this.db){
+ get rebuiltCatalogue(){return this.env.CATALOGUE_REBUILD==='1';}
+ async productTree(db=this.db,includeLegacy=false){
+  if(this.rebuiltCatalogue&&!includeLegacy){
+   const [saved,archived]=await Promise.all([db.list({prefix:'product-node:'}),db.list({prefix:'product-archive:'})]);
+   return new Map([...saved.values()].filter(node=>node.catalogueVersion===2).map(node=>[node.id,{...node,archived:archived.has(archiveKey(node.id))}]));
+  }
   const [saved,archived,cards,cases]=await Promise.all([
    db.list({prefix:'product-node:'}),db.list({prefix:'product-archive:'}),
    this.cardCatalogue(db),db.list({prefix:'case:'})
@@ -86,9 +91,14 @@ export class CaseVault{
   if(!post){
    await this.ensureCases();
    const nodes=await this.productTree();
-   return json({nodes:[...nodes.values()].map(node=>({...node,inactive:productArchived(nodes,node.id)}))});
+   return json({catalogueVersion:this.rebuiltCatalogue?2:1,nodes:[...nodes.values()].map(node=>({...node,inactive:productArchived(nodes,node.id)}))});
   }
-  const {action,id,parent=null,title:input,kind}=await req.json();
+  const {action,id,parent=null,title:input,kind,description='',image}=await req.json();
+  const editing=action==='edit';
+  const title=typeof input==='string'?input.trim():'';
+  if((editing||kind==='product')&&(typeof description!=='string'||description.length>3000||
+   (image!==undefined&&image!==null&&(typeof image!=='string'||image.length>120000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(image)))))
+   return json({error:'Use a description of up to 3,000 characters and a valid product image.'},400);
   return this.db.transaction(async tx=>{
    const nodes=await this.productTree(tx);
    const hasActiveSibling=(parent,title,exclude)=>[...nodes.values()].some(node=>
@@ -104,24 +114,69 @@ export class CaseVault{
     }
     return json({id});
    }
-   const title=typeof input==='string'?input.trim():'';
+   if(editing){
+    const entry=nodes.get(id);
+    if(!entry||entry.kind!=='product'||entry.catalogueVersion!==2)return json({error:'Select a main product.'},404);
+    if(!title||title.length>100)return json({error:'Enter a title of up to 100 characters.'},400);
+    if(hasActiveSibling(null,title,id))return json({error:'An active entry already uses this title.'},409);
+    const {archived,...persisted}=entry;
+    await tx.put(productNodeKey(id),{...persisted,title,description:description.trim(),...(image===undefined?{}:{image})});
+    return json({id});
+   }
    if(action!=='create'||!title||title.length>100||
     !(parent===null?kind==='product':nodes.has(parent)&&['category','app'].includes(kind)))
     return json({error:'Choose a parent and enter a title of up to 100 characters.'},400);
+   if(this.rebuiltCatalogue&&nodes.get(parent)?.kind==='app')return json({error:'Add apps and subcategories under a main product or category.'},400);
    if(parent&&productArchived(nodes,parent))return json({error:'Restore the parent before adding entries.'},409);
    if(hasActiveSibling(parent,title))return json({error:'An active entry already uses this title. Open it above or use a different title.'},409);
    const newId=(kind==='app'?'catalogue-app-':'catalogue-node-')+random();
-   await tx.put(productNodeKey(newId),{id:newId,parent,title,kind,...(kind==='app'?{upload:'card'}:{})});
+   await tx.put(productNodeKey(newId),{id:newId,parent,title,kind,...(this.rebuiltCatalogue?{catalogueVersion:2}:{}),...(kind==='product'?{description:description.trim(),image:image||null}:{}),...(kind==='app'?{upload:'card'}:{})});
    return json({id:newId},201);
   });
  }
+ async rebuiltMemberProducts(s,user){
+  const [tree,grants,legacyTree,uploads]=await Promise.all([
+   this.productTree(),this.activeGrants(s),this.productTree(this.db,true),this.db.list({prefix:'card-app:catalogue-app-'})
+  ]);
+  const catalog=[...tree.values()].filter(node=>!productArchived(tree,node.id));
+  const access=new Map();
+  for(const {buyer} of grants){
+   const productId=buyer.productId||'mysteries';
+   if(buyer.revoked||productId==='mysteries'&&freeMysteryIds.includes(buyer.caseId))continue;
+   const key=productId==='mysteries'?'case:'+buyer.caseId:productId;
+   const expires=expiresAt(buyer);
+   if(!access.has(key)||access.get(key)<expires)access.set(key,expires);
+  }
+  const items=[];
+  for(const node of catalog){
+   if(node.kind!=='app')continue;
+   const ready=uploads.has('card-app:'+node.id);
+   const expires=access.get(node.id)||null;
+   const vip=user.vip&&ready;
+   const status=vip||expires>Date.now()?'active':expires?'expired':'other';
+   items.push({id:node.id,productId:node.id,title:node.title,ready,status,vip,expires:vip?null:expires,destination:status==='active'&&ready?'/play/'+node.id:null});
+   access.delete(node.id);
+  }
+  for(const [id,expires] of access){
+   const title=tree.get(id)?.title||legacyTree.get(id)?.title||appProducts[id];
+   if(title)items.push({id,productId:id,title,status:'expired',ready:false,expires,destination:null});
+  }
+  for(const [kind,title] of [['host','The Last Loan · Host license'],['product','The Last Loan · Solo license']]){
+   const id='seasons:'+kind;
+   const grant=await this.db.get(id+':'+s.userId);
+   if(grant&&!grant.revoked)items.push({id,productId:id,title,status:'expired',ready:false,expires:grant.expires,destination:null});
+  }
+  return json({username:user.username,displayName:user.profileName||null,vip:!!user.vip,items,freeItems:[],catalogueVersion:2,
+   productTree:catalog.map(({image,...node})=>node),googleLinked:!!user.googleIdentityKey,googleEmail:user.googleEmail||null});
+ }
  async vipProduct(productId,caseId){if(catalogueApp.test(productId))return !!await this.db.get(productNodeKey(productId))&&!!await this.db.get('card-app:'+productId)&&!productArchived(await this.productTree(),productId);return productId==='mysteries'?(await this.db.get('case:'+caseId))?.status==='published':Object.hasOwn(appProducts,productId)||(cardItemId.test(productId)&&!!await this.db.get('card-item:'+productId)&&!!await this.db.get('card-app:'+productId));}
- async hasAccess(s,productId,caseId){if(!s)return false;if(s.role==='admin')return true;if(s.role==='customer'&&(await this.db.get('account:'+s.userId))?.vip&&await this.vipProduct(productId,caseId))return true;if(s.role==='customer'&&productId==='mysteries'&&freeMysteryIds.includes(caseId)&&(await this.db.get('case:'+caseId))?.status==='published')return true;if(s.role==='buyer')return(s.productId||'mysteries')===productId&&(productId!=='mysteries'||s.caseId===caseId);if(isNotesProduct(productId)&&productId!=='maven-notes'&&await this.hasAccess(s,'maven-notes'))return true;return(await this.activeGrants(s)).some(({buyer:b})=>!b.revoked&&expiresAt(b)>Date.now()&&(b.productId||'mysteries')===productId&&(productId!=='mysteries'||b.caseId===caseId));}
+ async hasAccess(s,productId,caseId){if(!s)return false;if(s.role==='admin')return true;if(this.rebuiltCatalogue){const tree=await this.productTree();if(!tree.has(productId)||productArchived(tree,productId))return false;}if(s.role==='customer'&&(await this.db.get('account:'+s.userId))?.vip&&await this.vipProduct(productId,caseId))return true;if(s.role==='customer'&&productId==='mysteries'&&freeMysteryIds.includes(caseId)&&(await this.db.get('case:'+caseId))?.status==='published')return true;if(s.role==='buyer')return(s.productId||'mysteries')===productId&&(productId!=='mysteries'||s.caseId===caseId);if(isNotesProduct(productId)&&productId!=='maven-notes'&&await this.hasAccess(s,'maven-notes'))return true;return(await this.activeGrants(s)).some(({buyer:b})=>!b.revoked&&expiresAt(b)>Date.now()&&(b.productId||'mysteries')===productId&&(productId!=='mysteries'||b.caseId===caseId));}
  async activate(s,code){if(s?.role!=='customer')return json({error:'Sign in to your customer account first.'},401);if(typeof code!=='string'||code.length<16||code.length>80)return json({error:'Invalid or expired code.'},401);const codeHash=await hash(code),key='buyer:'+codeHash;let result;await this.db.transaction(async tx=>{const account=await tx.get('account:'+s.userId);if(!account||account.version!==s.version){result={error:'Please sign in again.',status:401};return;}const b=await tx.get(key);if(!b||b.revoked||expiresAt(b)<=Date.now()){result={error:'Invalid or expired code.',status:401};return;}if(b.ownerId&&b.ownerId!==s.userId){result={error:'This code has already been activated on another account.',status:409};return;}const grantKey='grant:'+s.userId+':'+codeHash,old=await tx.get(grantKey);if(!old){const count=await tx.list({prefix:'grant:'+s.userId+':',limit:1000});if(count.size>=1000){result={error:'Your account has reached its activation limit. Contact MAVEN Publications.',status:409};return;}}await tx.put(key,{...b,ownerId:s.userId});await tx.put(grantKey,{accessVersion:b.accessVersion,activated:old?.accessVersion===b.accessVersion?old.activated:Date.now()});if(old?.accessVersion!==b.accessVersion){const user=await tx.get('account:'+s.userId);await tx.put('account:'+s.userId,{...user,accessRevision:(user.accessRevision||0)+1});}result={ok:true,role:'customer',productId:b.productId||'mysteries',destination:appDestination(b.productId)||'/account?case='+encodeURIComponent(b.caseId)};});if(result.error)return json({error:result.error},result.status);return json(result);}
  async accessCatalogue(cards){cards??=await this.cardCatalogue();await this.ensureCases();const products=Object.entries(appProducts).map(([productId,title])=>({key:'app:'+productId,productId,title,group:(productId==='maven-talks'||productId.startsWith('maven-talks-'))?'MAVEN Cards / MAVEN Talks':Object.hasOwn(cardProducts,productId)?'MAVEN Cards':isNotesProduct(productId)?'MAVEN Notes':'MAVEN Speaking Jeopardy',caseId:null}));
  const sections=new Map(cards.sections.map(section=>[section.id,section.title]));
  for(const item of cards.items)if(cardItemId.test(item.id))products.push({key:'app:'+item.id,productId:item.id,title:sections.get(item.section)+' / '+item.title,group:'MAVEN Cards',caseId:null});
  const tree=await this.productTree();
+ if(this.rebuiltCatalogue)return [...tree.values()].filter(node=>node.kind==='app').map(node=>({key:'app:'+node.id,productId:node.id,title:node.title,group:findProductRoot(tree,node.id)?.title||'Products',caseId:null,archived:productArchived(tree,node.id)}));
  for(const node of tree.values())if(catalogueApp.test(node.id))products.push({key:'app:'+node.id,productId:node.id,title:node.title,group:findProductRoot(tree,node.id)?.title||'Products',caseId:null});
  const cases=await this.db.list({prefix:'case:',limit:500});for(const c of sortCases([...cases.values()]).filter(c=>!freeMysteryIds.includes(c.caseId)))products.push({key:'case:'+c.caseId,productId:'mysteries',caseId:c.caseId,title:c.title,group:'MAVEN Classic Mysteries',caseStatus:c.status});for(const [kind,label] of [['host','Host access'],['product','One-year product access']])products.push({key:'seasons:'+kind,productId:'maven-mystery-seasons',title:'Season 1 · Episode 1: The Last Loan · '+label,group:'MAVEN Mystery Seasons',seasonsAccess:true});return products.map(product=>({...product,archived:productArchived(tree,product.caseId?'case:'+product.caseId:product.seasonsAccess?product.key:product.productId)}));}
  async managedAccount(userId){const user=await this.db.get('account:'+userId);if(!user)return null;const grants=await this.activeGrants({role:'customer',userId}),catalogue=await this.accessCatalogue();return{id:userId,username:user.username,displayName:user.displayName||null,created:user.created,vip:!!user.vip,passwordResetAt:user.passwordResetAt||null,googleLinked:!!user.googleIdentityKey,googleEmail:user.googleEmail||null,accessRevision:user.accessRevision||0,defaultExpiresOn:istanbulDate(annualExpiry(istanbulDate())),products:await Promise.all(catalogue.map(async product=>{if(product.seasonsAccess){const grant=await this.db.get(product.key+':'+userId),enabled=!!grant&&!grant.revoked&&grant.expires>Date.now();return{...product,enabled,status:enabled?'active':grant?.revoked?'revoked':grant?'expired':'available',expires:grant?.expires??null,directAccess:enabled};}const rows=grants.filter(({buyer:b})=>product.key===(b.productId==='mysteries'||!b.productId?'case:'+b.caseId:'app:'+b.productId)),active=rows.filter(({buyer:b})=>!b.revoked&&expiresAt(b)>Date.now());const vipAccess=!!user.vip&&(product.productId!=='mysteries'||product.caseStatus==='published');return{...product,vipAccess,enabled:vipAccess||!!active.length,status:vipAccess?'active':active.length?'active':rows.some(({buyer:b})=>!b.revoked)?'expired':rows.length?'revoked':'available',expires:vipAccess?null:active.length?Math.max(...active.map(({buyer:b})=>expiresAt(b))):rows.length?Math.max(...rows.map(({buyer:b})=>expiresAt(b))):null,codeAccess:active.filter(({buyer:b})=>b.source!=='admin').length,directAccess:active.some(({buyer:b})=>b.source==='admin')};}))};}
@@ -177,11 +232,25 @@ export class CaseVault{
  return json({...await response.json(),username:result.username,created:!!result.created,linked:!!result.linked},200,{'set-cookie':response.headers.get('set-cookie')});
  }
  async limited(req,kind){const ip=req.headers.get('CF-Connecting-IP')||'unknown';const key='rate:'+kind+':'+await hash(ip)+':'+Math.floor(Date.now()/900000);let n;await this.db.transaction(async tx=>{const r=await tx.get(key)||{count:0,expires:Date.now()+1800000};r.count++;n=r.count;await tx.put(key,r);});await this.db.setAlarm(Date.now()+3600000);return n>10;}
- async fetch(req){const path=new URL(req.url).pathname;if(path.startsWith('/api/seasons/'))return seasonsRoute(this,req);try{if(req.method==='POST'&&req.body){const reader=req.body.getReader(),parts=[],isCardUpload=path==='/api/admin/card-app',maxBytes=isCardUpload?maxCardBytes+65536:6*1024*1024;let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();return json({error:isCardUpload?'Choose a flashcards HTML app up to 20 MB.':'Request too large. Maximum PDF size is 5 MB.'},413);}parts.push(value);}const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}req=new Request(req,{body:bytes});}return await this.route(req);}catch(e){if(e instanceof SyntaxError)return json({error:'Invalid request.'},400);console.error('Case portal request failed');return json({error:'The request could not be completed. Please try again.'},500);}}
+ async fetch(req){const path=new URL(req.url).pathname;if(path.startsWith('/api/seasons/'))return this.rebuiltCatalogue?json({error:'Mystery Seasons is being prepared.'},404):seasonsRoute(this,req);try{if(req.method==='POST'&&req.body){const reader=req.body.getReader(),parts=[],isCardUpload=path==='/api/admin/card-app',maxBytes=isCardUpload?maxCardBytes+65536:6*1024*1024;let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();return json({error:isCardUpload?'Choose a flashcards HTML app up to 20 MB.':'Request too large. Maximum PDF size is 5 MB.'},413);}parts.push(value);}const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}req=new Request(req,{body:bytes});}return await this.route(req);}catch(e){if(e instanceof SyntaxError)return json({error:'Invalid request.'},400);console.error('Case portal request failed');return json({error:'The request could not be completed. Please try again.'},500);}}
  async route(req){const u=new URL(req.url),p=u.pathname,post=req.method==='POST';if(!['GET','POST'].includes(req.method))return json({error:'Method not allowed.'},405);
  if(post&&req.headers.get('origin')!==u.origin)return json({error:'Request origin rejected.'},403);
  if(post&&p!=='/api/admin/card-app'&&Number(req.headers.get('content-length')||0)>6*1024*1024)return json({error:'File exceeds 5 MB.'},413);
  await this.ensureDisplayNames();
+ if(p==='/api/products/catalogue'&&!post&&this.rebuiltCatalogue){
+  const tree=await this.productTree();
+  const nodes=[...tree.values()].filter(node=>!node.parent&&!node.archived)
+   .map(({id,title,description,image})=>({id,title,description,image:image?'/api/products/image/'+id:null}));
+  return json({catalogueVersion:2,nodes});
+ }
+ if(p.startsWith('/api/products/image/')&&!post&&this.rebuiltCatalogue){
+  const id=p.slice('/api/products/image/'.length);
+  if(!/^catalogue-node-[a-f0-9]{48}$/.test(id))return json({error:'Image unavailable.'},404);
+  const [node,archived]=await Promise.all([this.db.get(productNodeKey(id)),this.db.get(archiveKey(id))]);
+  if(node?.catalogueVersion!==2||node.kind!=='product'||!node.image||archived)return json({error:'Image unavailable.'},404);
+  return new Response(Uint8Array.from(atob(node.image.split(',')[1]),value=>value.charCodeAt(0)),
+   {headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'}});
+ }
  if(p==='/api/products/catalogue'&&!post){
   const [tree,uploads]=await Promise.all([this.productTree(),this.db.list({prefix:'card-app:catalogue-app-'})]);
   const visible=new Set(productRoots.filter(root=>!productArchived(tree,root.id)).map(root=>root.id));
@@ -193,6 +262,7 @@ export class CaseVault{
   return json({nodes:[...visible].map(id=>tree.get(id)),hiddenCardSections:[...tree.values()].filter(node=>node.parent==='cards'&&node.id.startsWith('cards:')&&productArchived(tree,node.id)).map(node=>node.id.slice(6))});
  }
  if(p==='/api/cards/catalogue'&&!post){
+  if(this.rebuiltCatalogue)return json({sections:[],items:[]});
   const [cards,uploads]=await Promise.all([this.cardCatalogue(),this.db.list({prefix:'card-app:maven-cards--'})]);
   const tree=await this.productTree();
   const items=cards.items.filter(item=>uploads.has('card-app:'+item.id)&&!productArchived(tree,item.id));
@@ -215,6 +285,7 @@ export class CaseVault{
  }
  const m=await this.db.get('master');if(!m)return json({error:'Admin setup is pending. Set ADMIN_BOOTSTRAP_CODE in Cloudflare.'},503);if(!equal(await password(code,m.salt),m.digest))return json({error:'Invalid code.'},401);return this.loginSession({role:'admin',version:m.version});
  }
+ if(this.rebuiltCatalogue)return json({error:'Ask an administrator to grant access to an app.'},403);
  const current=await this.session(req);if(current?.role==='customer')return this.activate(current,code);const codeHash=await hash(code),bought=await this.db.get('buyer:'+codeHash);if(!bought||bought.revoked||expiresAt(bought)<=Date.now())return json({error:'Invalid or expired code.'},401);if(bought.ownerId)return json({error:'This code is activated. Sign in to your customer account to open it.'},401);return this.loginSession({role:'buyer',codeHash,caseId:bought.caseId,productId:bought.productId||'mysteries',accessVersion:bought.accessVersion});}
  if(p==='/api/cases'&&!post){await this.ensureCases();const tree=await this.productTree(),records=await this.db.list({prefix:'case:',limit:500});return json({cases:sortCases(Array.from(records.values())).filter(c=>c.status==='published'&&!productArchived(tree,'case:'+c.caseId)).map(({caseId,title,synopsis})=>({caseId,title,synopsis}))});}
  const s=await this.session(req);
@@ -231,10 +302,33 @@ export class CaseVault{
  if(!raw)return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(meta.title)+' | MAVEN Notes</title><style>body{margin:0;background:#FDFBF5;color:#183C65;font:16px system-ui}nav{padding:14px 20px;display:flex;gap:20px;flex-wrap:wrap}a{color:inherit}iframe{display:block;width:100%;height:calc(100dvh - 74px);border:0}</style><nav><a href="/account#products/notes">← Dashboard</a><a href="'+safe('/maven-notes?level='+level+'&pack='+pack+'#collection')+'">← '+level.toUpperCase()+' '+safe(notePacks[pack])+'</a><strong>'+safe(meta.title)+'</strong></nav><iframe title="'+safe(meta.title)+'" sandbox="allow-scripts allow-forms allow-modals allow-downloads" src="'+p+'/content"></iframe></html>',{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','content-security-policy':"frame-ancestors 'self'"}});
  const bytes=new Uint8Array(meta.size);for(let i=0;i<meta.chunks;i++){const part=await this.db.get('notes-chunk:'+meta.version+':'+i);if(!part)return json({error:'Resource unavailable. Please try again.'},503);bytes.set(part,i*65536);}return new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"sandbox allow-scripts allow-forms allow-modals allow-downloads; frame-ancestors 'self'"}});
  }
+ if(this.rebuiltCatalogue&&!post&&p==='/api/classic-mysteries'){
+  await this.ensureCases();
+  const records=await Promise.all(freeMysteryIds.map(id=>this.db.get('case:'+id)));
+  const cases=await Promise.all(records.filter(record=>record?.status==='published').map(async ({caseId,title,synopsis})=>{
+   const files=await this.db.list({prefix:'file:'+caseId+':',limit:200});
+   return {caseId,title,synopsis,files:[...files.values()].map(({id,category,name})=>({id,category,name}))};
+  }));
+  return json({cases});
+ }
+ if(this.rebuiltCatalogue&&!post&&p.startsWith('/api/classic-mysteries/')){
+  const [, , , caseId,id,...rest]=p.split('/');
+  if(rest.length||!freeMysteryIds.includes(caseId)||!/^[a-f0-9]{48}$/.test(id||'')||
+   (await this.db.get('case:'+caseId))?.status!=='published')return json({error:'File not found.'},404);
+  const meta=await this.db.get('file:'+caseId+':'+id);
+  if(!meta)return json({error:'File not found.'},404);
+  const bytes=new Uint8Array(meta.size);
+  for(let index=0;index<meta.chunks;index++){
+   const chunk=await this.db.get('chunk:'+id+':'+index);
+   if(!chunk)return json({error:'File unavailable.'},503);
+   bytes.set(chunk,index*65536);
+  }
+  return new Response(bytes,{headers:{'content-type':'application/pdf','x-content-type-options':'nosniff','cache-control':'no-store'}});
+ }
  if(!s)return json({error:'Please sign in with your access code.'},401);
  if(p==='/api/notes'&&!post){if(!['customer','admin'].includes(s.role))return json({error:'Sign in to your MAVEN account.'},403);const level=u.searchParams.get('level'),pack=u.searchParams.get('pack');if(!validNotes(level,pack))return json({error:'Select a level and pack.'},400);return json({level,pack,unlocked:await this.hasAccess(s,'maven-notes-'+level+'-'+pack),items:await this.noteRows(level,pack)});}
- if(p==='/api/account/activate'&&post){if(await this.limited(req,'activation'))return json({error:'Too many attempts. Try again in 15 minutes.'},429);const body=await req.text();if(body.length>1024)return json({error:'Invalid request.'},400);const code=JSON.parse(body).code;if(typeof code==='string'&&(code.startsWith('MAVEN-HOST-')||code.startsWith('MAVEN-LICENCE-'))){const result=await seasonsRoute(this,new Request(new URL(code.startsWith('MAVEN-LICENCE-')?'/api/seasons/redeem-licence':'/api/seasons/redeem',req.url),{method:'POST',headers:{origin:u.origin,cookie:req.headers.get('cookie')||'','content-type':'application/json'},body:JSON.stringify({code})}));return result;}return this.activate(s,code);}
- if(p==='/api/account/me'&&!post){if(s.role!=='customer')return json({error:'Sign in to your customer account.'},401);const user=await this.db.get('account:'+s.userId),items=[],cards=await this.cardCatalogue(),cardsById=new Map(cards.items.map(item=>[item.id,item])),tree=await this.productTree();for(const {codeHash,buyer:b,g}of await this.activeGrants(s)){const productId=b.productId||'mysteries',c=productId==='mysteries'?await this.db.get('case:'+b.caseId):null,active=!b.revoked&&expiresAt(b)>Date.now();const ready=isNotesProduct(productId)||productId==='mysteries'||!!await this.db.get(Object.hasOwn(gameProducts,productId)?'game:'+productId:'card-app:'+productId);items.push({id:codeHash,ready,title:appProducts[productId]||tree.get(productId)?.title||c?.title||b.caseId,productId,caseId:b.caseId||null,activated:g.activated,expires:expiresAt(b),status:b.revoked?'revoked':active?'active':'expired',destination:active?(appDestination(productId)||'/account?case='+encodeURIComponent(b.caseId)):null});}if(user.vip){const catalogue=await this.accessCatalogue(cards);for(const product of catalogue){if(product.seasonsAccess)continue;if(product.productId==='mysteries'&&product.caseStatus!=='published')continue;const ready=isNotesProduct(product.productId)||product.productId==='mysteries'||!!await this.db.get(Object.hasOwn(gameProducts,product.productId)?'game:'+product.productId:'card-app:'+product.productId);if((cardItemId.test(product.productId)||catalogueApp.test(product.productId))&&!ready)continue;if(product.archived&&catalogueApp.test(product.productId)&&!items.some(item=>item.productId===product.productId))continue;for(let i=items.length-1;i>=0;i--)if(items[i].productId===product.productId&&items[i].caseId===(product.caseId||null))items.splice(i,1);items.push({id:'vip:'+product.key,productId:product.productId,caseId:product.caseId||null,title:cardsById.get(product.productId)?.title||product.title,status:'active',vip:true,ready,expires:null,destination:appDestination(product.productId)||'/account?case='+encodeURIComponent(product.caseId)});}}const [hostGrant,soloGrant]=await Promise.all([seasonsHostAccess(this.db,s),seasonsProductAccess(this.db,s)]);
+ if(p==='/api/account/activate'&&post){if(await this.limited(req,'activation'))return json({error:'Too many attempts. Try again in 15 minutes.'},429);const body=await req.text();if(body.length>1024)return json({error:'Invalid request.'},400);const code=JSON.parse(body).code;if(this.rebuiltCatalogue)return json({error:'Ask an administrator to grant access to an app.'},403);if(typeof code==='string'&&(code.startsWith('MAVEN-HOST-')||code.startsWith('MAVEN-LICENCE-'))){const result=await seasonsRoute(this,new Request(new URL(code.startsWith('MAVEN-LICENCE-')?'/api/seasons/redeem-licence':'/api/seasons/redeem',req.url),{method:'POST',headers:{origin:u.origin,cookie:req.headers.get('cookie')||'','content-type':'application/json'},body:JSON.stringify({code})}));return result;}return this.activate(s,code);}
+ if(p==='/api/account/me'&&!post){if(s.role!=='customer')return json({error:'Sign in to your customer account.'},401);const user=await this.db.get('account:'+s.userId);if(this.rebuiltCatalogue)return this.rebuiltMemberProducts(s,user);const items=[],cards=await this.cardCatalogue(),cardsById=new Map(cards.items.map(item=>[item.id,item])),tree=await this.productTree();for(const {codeHash,buyer:b,g}of await this.activeGrants(s)){const productId=b.productId||'mysteries',c=productId==='mysteries'?await this.db.get('case:'+b.caseId):null,active=!b.revoked&&expiresAt(b)>Date.now();const ready=isNotesProduct(productId)||productId==='mysteries'||!!await this.db.get(Object.hasOwn(gameProducts,productId)?'game:'+productId:'card-app:'+productId);items.push({id:codeHash,ready,title:appProducts[productId]||tree.get(productId)?.title||c?.title||b.caseId,productId,caseId:b.caseId||null,activated:g.activated,expires:expiresAt(b),status:b.revoked?'revoked':active?'active':'expired',destination:active?(appDestination(productId)||'/account?case='+encodeURIComponent(b.caseId)):null});}if(user.vip){const catalogue=await this.accessCatalogue(cards);for(const product of catalogue){if(product.seasonsAccess)continue;if(product.productId==='mysteries'&&product.caseStatus!=='published')continue;const ready=isNotesProduct(product.productId)||product.productId==='mysteries'||!!await this.db.get(Object.hasOwn(gameProducts,product.productId)?'game:'+product.productId:'card-app:'+product.productId);if((cardItemId.test(product.productId)||catalogueApp.test(product.productId))&&!ready)continue;if(product.archived&&catalogueApp.test(product.productId)&&!items.some(item=>item.productId===product.productId))continue;for(let i=items.length-1;i>=0;i--)if(items[i].productId===product.productId&&items[i].caseId===(product.caseId||null))items.splice(i,1);items.push({id:'vip:'+product.key,productId:product.productId,caseId:product.caseId||null,title:cardsById.get(product.productId)?.title||product.title,status:'active',vip:true,ready,expires:null,destination:appDestination(product.productId)||'/account?case='+encodeURIComponent(product.caseId)});}}const [hostGrant,soloGrant]=await Promise.all([seasonsHostAccess(this.db,s),seasonsProductAccess(this.db,s)]);
  if(hostGrant||soloGrant){
   const progress=soloGrant?await this.db.get('seasons:solo:'+s.userId):null;
   items.push({
@@ -263,7 +357,7 @@ export class CaseVault{
  if(p==='/api/admin/account/vip'&&post){
  const body=await req.text();if(body.length>2048)return json({error:'Invalid request.'},400);const b=JSON.parse(body);
  if(!/^[a-f0-9]{48}$/.test(b.userId||'')||typeof b.vip!=='boolean'||!Number.isSafeInteger(b.accessRevision))return json({error:'Select a member and a valid VIP setting.'},400);
- let error,status=200;await this.db.transaction(async tx=>{const tree=await this.productTree(tx);if(b.changes.some(change=>{const product=byKey.get(change.key);return change.enabled&&productArchived(tree,product.caseId?'case:'+product.caseId:product.seasonsAccess?product.key:product.productId);})){error='Restore this product before granting new access.';status=409;return;}const user=await tx.get('account:'+b.userId);if(!user){error='Account not found.';status=404;return;}if((user.accessRevision||0)!==b.accessRevision){error='This account changed. Reload it before saving.';status=409;return;}await tx.put('account:'+b.userId,{...user,vip:b.vip,vipUpdatedAt:Date.now(),accessRevision:(user.accessRevision||0)+1});});return error?json({error},status):json({ok:true});
+ let error,status=200;await this.db.transaction(async tx=>{const user=await tx.get('account:'+b.userId);if(!user){error='Account not found.';status=404;return;}if((user.accessRevision||0)!==b.accessRevision){error='This account changed. Reload it before saving.';status=409;return;}await tx.put('account:'+b.userId,{...user,vip:b.vip,vipUpdatedAt:Date.now(),accessRevision:(user.accessRevision||0)+1});});return error?json({error},status):json({ok:true});
  }
  if(p==='/api/admin/account/delete'&&post){
  if(await this.limited(req,'admin-account-delete'))return json({error:'Too many deletion attempts. Try again later.'},429);
@@ -326,6 +420,7 @@ export class CaseVault{
  if(p==='/api/admin/cases'&&post){await this.ensureCases();const b=await req.json(),caseId=String(b.caseId||''),title=String(b.title||'').trim(),synopsis=String(b.synopsis||'').trim(),status=b.status;if(!slug(caseId)||!title||title.length>120||synopsis.length>700||!['draft','published','archived'].includes(status)||!['create','update'].includes(b.mode))return json({error:'Enter a case ID, title (up to 120 characters), description (up to 700 characters), and valid status.'},400);
  let error=null;await this.db.transaction(async tx=>{const old=await tx.get('case:'+caseId);if(b.mode==='create'&&old){error={error:'That case ID already exists. Edit the existing case or use a new ID.'};return;}if(b.mode==='update'&&!old){error={error:'Case not found.'};return;}if(status==='published'){const files=await tx.list({prefix:'file:'+caseId+':',limit:200});const categories=new Set(Array.from(files.values()).map(f=>f.category));const missing=['instructions','case-file','hints','solution'].filter(c=>!categories.has(c));if(missing.length){error={error:'Upload all four PDF categories before publishing. Missing: '+missing.join(', ')};return;}}await tx.put('case:'+caseId,{...(old?.sortOrder!==undefined?{sortOrder:old.sortOrder}:{}),caseId,title,synopsis,status,created:old?.created||Date.now(),updated:Date.now()});});if(error)return json(error,409);return json({ok:true,caseId});}
  if(p==='/api/admin/codes'&&!post){const records=await this.db.list({prefix:'buyer:',limit:1000});return json({codes:Array.from(records,([key,v])=>({id:key.slice(6),...v,expires:expiresAt(v)}))});}
+ if(p==='/api/admin/codes'&&post&&this.rebuiltCatalogue)return json({error:'Grant app access directly from Accounts.'},403);
  if(p==='/api/admin/codes'&&post){const b=await req.json();const productId=b.productId||'mysteries';if(productId!=='mysteries'&&!Object.hasOwn(appProducts,productId)&&!(cardItemId.test(productId)&&await this.db.get('card-item:'+productId))&&!(catalogueApp.test(productId)&&await this.db.get(productNodeKey(productId))))return json({error:'Select a supported product.'},400);if(productId==='mysteries'){if(!slug(b.caseId))return json({error:'Use a case ID such as the-last-recording.'},400);await this.ensureCases();if(!await this.db.get('case:'+b.caseId))return json({error:'Create this case in Manage cases first.'},400);}const code=b.code?.trim()||('MAVEN-'+random().toUpperCase());if(!/^[A-Za-z0-9-]{16,80}$/.test(code))return json({error:'Use 16–80 letters, digits or hyphens for the buyer code.'},400);const key='buyer:'+await hash(code);const customerId=String(b.customerId||'').trim();if(!customerId||customerId.length>100)return json({error:'Enter a customer number or custom ID (up to 100 characters).'},400);const purchaseDate=String(b.purchaseDate||istanbulDate());let expires;try{expires=annualExpiry(purchaseDate);}catch{return json({error:'Enter a valid purchase date.'},400);}if(purchaseDate>istanbulDate())return json({error:'Purchase date cannot be in the future.'},400);if(expires<=Date.now())return json({error:'This purchase is already more than a year old. Record a new purchase to issue new access.'},400);const record={label:String(b.label||customerId).slice(0,100),customerId,purchaseDate,expires,productId,...(productId==='mysteries'?{caseId:b.caseId}:{}),created:Date.now(),revoked:false,accessVersion:random()};let exists=false,archived=false;await this.db.transaction(async tx=>{if(productArchived(await this.productTree(tx),productId==='mysteries'?'case:'+b.caseId:productId)){archived=true;return;}if(await tx.get(key)){exists=true;return;}await tx.delete('deleted-buyer:'+key.slice(6));await tx.put(key,record);});if(archived)return json({error:'Restore this product before issuing new codes.'},409);if(exists)return json({error:'That code already exists.'},409);return json({code,...record});}
  if(p==='/api/admin/delete-revoked'&&post){const b=await req.json();if(!/^[a-f0-9]{64}$/.test(b.id||''))return json({error:'Invalid buyer.'},400);let status=200,error;await this.db.transaction(async tx=>{const key='buyer:'+b.id,v=await tx.get(key);if(!v){status=404;error='Buyer access not found.';return;}if(!v.revoked){status=409;error='Revoke this access before deleting it.';return;}await tx.delete('deleted-buyer:'+b.id);await tx.delete(key);});return error?json({error},status):json({ok:true});}
  if(p==='/api/admin/revoke'&&post){const b=await req.json();if(!/^[a-f0-9]{64}$/.test(b.id||''))return json({error:'Invalid buyer.'},400);const key='buyer:'+b.id,v=await this.db.get(key);if(!v)return json({error:'Buyer not found.'},404);await this.db.put(key,{...v,revoked:true});return json({ok:true});}

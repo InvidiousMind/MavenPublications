@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/maven-icon.svg">
+<title>The original 10 MAVEN Mysteries</title>
+<style>
+body{margin:0;background:#fdfbf5;color:#1c2b39;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:72rem;margin:auto;padding:2rem 1.25rem 4rem}
+h1,h2{font-family:Georgia,serif;color:#183c65}
+h1{font-size:clamp(2rem,5vw,4rem);line-height:1.1}
+a{color:#183c65}
+#cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
+article{background:#fff;border:1px solid #d7e0e8;border-top:4px solid #183c65;padding:1.25rem}
+h2{margin:0;font-size:1.5rem}
+summary{cursor:pointer;font-weight:600}
+ul{padding-left:1.3rem}
+li a{display:inline-block;padding:.33rem 0}
+</style>
+<main>
+ <a href="/products.html">← Back to MAVEN Products</a>
+ <h1>The original 10 MAVEN Mysteries</h1>
+ <p>Choose a case and open its files. These mysteries are free to play without an account.</p>
+ <p id="status" role="status">Loading case files…</p>
+ <section id="cases" aria-label="Classic Mysteries cases"></section>
+</main>
+<script>
+const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+async function loadCases(){
+ const response=await fetch('/api/classic-mysteries');
+ if(!response.ok)throw Error('Case files are currently unavailable.');
+ const {cases}=await response.json();
+ const grid=document.getElementById('cases');
+ for(const entry of cases){
+  const card=el('article','');
+  card.append(el('h2',entry.title));
+  if(entry.synopsis)card.append(el('p',entry.synopsis));
+  for(const [category,title] of [['instructions','Instructions'],['case-file','Case files'],['hints','Hints'],['solution','Solution (spoilers)']]){
+   const files=entry.files.filter(file=>file.category===category);
+   if(!files.length)continue;
+   const details=el('details',''),list=el('ul','');
+   details.append(el('summary',title),list);
+   for(const file of files){
+    const row=el('li',''),link=el('a',file.name);
+    link.href='/api/classic-mysteries/'+encodeURIComponent(entry.caseId)+'/'+encodeURIComponent(file.id);
+    link.target='_blank';link.rel='noopener';
+    row.append(link);list.append(row);
+   }
+   card.append(details);
+  }
+  grid.append(card);
+ }
+ document.getElementById('status').textContent=cases.length?'':'Case files are currently unavailable.';
+}
+loadCases().catch(error=>{document.getElementById('status').textContent=error.message;});
+</script>
+</html>

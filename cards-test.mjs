@@ -121,3 +121,59 @@ const archivedManifest=JSON.parse(archiveBytes.subarray(512,512+manifestSize).to
 assert.equal(archivedManifest.files.length,backup.files.length);
 assert.ok(archiveBytes.subarray(-1024).every(byte=>byte===0));
 assert.equal((await call(backupPath+'?archive=files&part=9',undefined,admin)).status,404);
+
+vault.env.CATALOGUE_REBUILD='1';
+assert.deepEqual(await publicTree(),[]);
+assert.deepEqual((await (await call(products,undefined,admin)).json()).nodes,[]);
+assert.equal((await dashboard(member)).items.find(item=>item.id===app).status,'expired');
+assert.deepEqual((await dashboard(member)).freeItems,[]);
+assert.equal((await call('/play/'+app,undefined,member)).status,403);
+const modernRoot=await createProduct('product','MAVEN Cards');
+assert.deepEqual((await publicTree()).map(node=>node.id),[modernRoot]);
+assert.ok((await dashboard(member)).productTree.some(node=>node.id===modernRoot));
+r=await call(products,{action:'edit',id:modernRoot,title:'New Cards',description:'Explore language.',image:'data:image/jpeg;base64,/9j/'},admin);
+assert.equal(r.status,200);
+assert.equal((await publicTree())[0].description,'Explore language.');
+assert.equal((await call((await publicTree())[0].image)).headers.get('content-type'),'image/jpeg');
+const modernCategory=await createProduct('category','IELTS',modernRoot);
+const modernApp=await createProduct('app','Band 6',modernCategory);
+assert.deepEqual((await publicTree()).map(node=>node.id),[modernRoot]);
+assert.equal((await dashboard(member)).items.find(item=>item.id===modernApp).ready,false);
+const uploadModern=async text=>{
+ const form=new FormData();
+ form.append('file',new Blob([text]),'Band6.html');
+ return call('/api/admin/card-app?product='+modernApp,form,admin);
+};
+assert.equal((await uploadModern('<html>first</html>')).status,200);
+assert.equal((await dashboard(member)).items.find(item=>item.id===modernApp).status,'other');
+assert.equal((await dashboard(vip)).items.find(item=>item.id===modernApp).status,'active');
+const setModernAccess=async expiresOn=>{
+ const account=await (await call('/api/admin/account?id='+memberId,undefined,admin)).json();
+ return call('/api/admin/account/access',{userId:memberId,accessRevision:account.accessRevision,
+  changes:[{key:'app:'+modernApp,enabled:true,expiresOn}]},admin);
+};
+assert.equal((await setModernAccess('2099-01-01')).status,200);
+assert.equal((await (await call('/play/'+modernApp,undefined,member)).text()),'<html>first</html>');
+const activeUntil=(await dashboard(member)).items.find(item=>item.id===modernApp).expires;
+const grantRows=await vault.activeGrants({role:'customer',userId:memberId});
+const {codeHash,buyer}=grantRows.find(({buyer})=>buyer.productId===modernApp);
+await storage.put('buyer:'+codeHash,{...buyer,expires:Date.now()-1000});
+assert.equal((await uploadModern('<html>replacement</html>')).status,200);
+assert.equal((await dashboard(member)).items.find(item=>item.id===modernApp).status,'expired');
+assert.equal((await call('/play/'+modernApp,undefined,member)).status,403);
+assert.equal((await setModernAccess('2099-02-01')).status,200);
+assert.equal((await (await call('/play/'+modernApp,undefined,member)).text()),'<html>replacement</html>');
+assert.ok((await dashboard(member)).items.find(item=>item.id===modernApp).expires>activeUntil);
+assert.equal((await call(products,{action:'archive',id:modernRoot},admin)).status,200);
+assert.deepEqual(await publicTree(),[]);
+assert.equal((await call('/play/'+modernApp,undefined,member)).status,403);
+
+const classicId='the-last-recording';
+const classicFile='a'.repeat(48);
+await storage.put('case:'+classicId,{caseId:classicId,title:'The Last Recording',status:'published'});
+await storage.put('file:'+classicId+':'+classicFile,{id:classicFile,category:'instructions',name:'instructions.pdf',size:4,chunks:1});
+await storage.put('chunk:'+classicFile+':0',new Uint8Array([37,80,68,70]));
+assert.ok((await (await call('/api/classic-mysteries')).json()).cases.some(item=>item.caseId===classicId));
+assert.equal((await (await call('/api/classic-mysteries/'+classicId+'/'+classicFile)).text()),'%PDF');
+assert.equal((await call('/api/classic-mysteries/private-case/'+classicFile)).status,404);
+console.log('PASS: rebuilt catalog visibility, image editing, app licenses, replacement and renewal, VIP access, and public Classic Mysteries.');

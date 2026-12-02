@@ -131,7 +131,7 @@ export async function catalogueBackup(vault, params) {
 
   const files = [];
   const mediaFiles = [];
-  const nodes = await vault.productTree();
+  const nodes = await vault.productTree(undefined,true);
   for(const prefix of uploads.keys()){
     const entries = await vault.db.list({prefix});
     for(const [key,meta] of entries){

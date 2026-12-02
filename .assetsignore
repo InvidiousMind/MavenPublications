@@ -21,3 +21,5 @@
 !pdf-viewer/
 !pdf-viewer/*.mjs
 !pdf-viewer/LICENSE
+
+!classic-mysteries.html
