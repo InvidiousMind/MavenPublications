@@ -111,3 +111,13 @@ assert.match(savedApp.headers.get('content-disposition'),/^attachment;/);
 assert.equal(await savedApp.text(),'<html><h1>Task 1</h1></html>');
 assert.equal((await call(backupPath+'?key=account:'+memberId,undefined,admin)).status,404);
 assert.equal((await call(backupPath+'?key='+encodeURIComponent(backupApp.key)+'&version=old',undefined,admin)).status,409);
+
+const backupArchive=await call(backupPath+'?archive=files&part=1',undefined,admin);
+assert.equal(backupArchive.status,200);
+const archiveBytes=Buffer.from(await backupArchive.arrayBuffer());
+assert.equal(archiveBytes.subarray(0,13).toString(),'manifest.json');
+const manifestSize=parseInt(archiveBytes.subarray(124,135).toString(),8);
+const archivedManifest=JSON.parse(archiveBytes.subarray(512,512+manifestSize).toString());
+assert.equal(archivedManifest.files.length,backup.files.length);
+assert.ok(archiveBytes.subarray(-1024).every(byte=>byte===0));
+assert.equal((await call(backupPath+'?archive=files&part=9',undefined,admin)).status,404);
