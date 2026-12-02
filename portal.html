@@ -47,13 +47,14 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
   <section id="view-overview" class="admin-view" hidden>
    <p class="eyebrow">Your publishing workspace</p><h2 class="view-title">Welcome to MAVEN.</h2>
    <p>Choose a section from the menu to manage your products, content, and settings.</p>
-   <div class="stats"><div><strong id="stat-products">5</strong><span>Products</span></div></div>
+   <div class="stats"><div><strong id="stat-products">…</strong><span>Active main products</span></div></div>
    <div class="box"><h3>Your next step</h3><p>Open Products to select a product and manage its content and files.</p><a class="action-link" href="#products">Open products</a></div>
   </section>
   <section id="view-products" class="admin-view" hidden>
    <h2 class="view-title">Products</h2>
    <div id="product-tree-path" class="toolbar" aria-label="Product path"></div>
    <h3 id="product-tree-title">Main products</h3>
+   <button type="button" id="catalogue-add-root" hidden>Add main product</button>
    <div id="product-tree-list"></div>
    <p id="product-tree-feedback" role="status"></p>
    <div class="box" id="product-tree-upload" hidden>
@@ -70,8 +71,16 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
     <form id="product-tree-create">
      <label for="product-tree-kind">Add</label><select id="product-tree-kind"></select>
      <label for="product-tree-name">Title</label><input id="product-tree-name" maxlength="100" required>
+     <div id="catalogue-main-details" hidden>
+      <label for="catalogue-description">Description</label>
+      <textarea id="catalogue-description" maxlength="3000" rows="4"></textarea>
+      <label for="catalogue-image" class="pdf-picker"><span>Select a product image</span><input id="catalogue-image" type="file" aria-describedby="catalogue-image-status"></label>
+      <p id="catalogue-image-status" class="small" role="status">Uses the MAVEN placeholder until an image is uploaded.</p>
+      <label id="catalogue-image-remove-label" hidden><input type="checkbox" id="catalogue-image-remove"> Use the placeholder image</label>
+     </div>
      <p id="product-tree-create-help" class="small">Choose what to create and give it a title.</p>
      <button id="product-tree-create-button">Create</button>
+     <button type="button" id="catalogue-cancel-details" class="secondary" hidden>Cancel</button>
      <p id="product-tree-create-status" role="status"></p>
     </form>
    </div>
@@ -161,7 +170,7 @@ async function api(path,data){const opt={credentials:'same-origin'};if(data!==un
 function wire(form,action){$(form).addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter||$(form).querySelector('button');const report=(text,error=false)=>{if(form==='#upload-form'){$('#upload-feedback').textContent=text;$('#upload-feedback').classList.toggle('error',error);}else if(form==='#case-form'){$('#case-feedback').textContent=text;$('#case-feedback').classList.toggle('error',error);}else if(form==='#product-tree-create'||form==='#product-tree-file-form'){const status=$(form==='#product-tree-create'?'#product-tree-create-status':'#product-tree-file-status');status.textContent=text;status.classList.toggle('error',error);}else say(text,error);};button.disabled=true;report('Working…');try{await action();if(form==='#upload-form')report('File uploaded privately.');}catch(e){report(e.message,true);}finally{button.disabled=form==='#upload-form'&&!$('#pdf').files.length;}});}
 function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el;}
 function logoutView(){for(const id of ['#admin','#buyer','#logout'])$(id).hidden=true;$('#login').hidden=false;document.body.classList.remove('admin-session');}
-async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/catalogue-app-[a-f0-9]{48}$/.test(me.destination||'')||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');$('#stat-products').textContent=String(document.querySelectorAll('#view-products .product-card').length);await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
+async function show(){const me=await api('me');if(isAdmin&&me.role!=='admin'){logoutView();say('');return;}if(me.role==='customer'){location.assign('/account');return;}if(["/play/speaking-jeopardy", "/play/speaking-jeopardy-a1", "/play/speaking-jeopardy-a2", "/play/speaking-jeopardy-b1", "/play/speaking-jeopardy-b2", "/play/speaking-jeopardy-c1", "/play/speaking-jeopardy-c2", "/play/maven-talks", "/play/maven-sat", "/play/maven-toefl", "/play/maven-ielts", "/play/maven-talks-a1", "/play/maven-talks-a2", "/play/maven-talks-b1", "/play/maven-talks-b2", "/play/maven-talks-c1", "/play/maven-talks-c2"].includes(me.destination)||/^\/play\/catalogue-app-[a-f0-9]{48}$/.test(me.destination||'')||/^\/play\/maven-cards--[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*$/.test(me.destination||'')){location.assign(me.destination);return;}logoutView();$('#login').hidden=true;$('#logout').hidden=false;if(me.role==='admin'){$('#admin').hidden=false;document.body.classList.add('admin-session');api('admin/products').then(({nodes,catalogueVersion})=>{updateCatalogueCount(nodes);if(catalogueVersion===2)$('#nav-access').hidden=true;}).catch(()=>{$('#stat-products').textContent='Unavailable';});await Promise.all([buyerCardOptions().then(codes),cases()]);renderAdminRoute();}else{$('#buyer').hidden=false;$('#case-title').textContent=me.caseTitle||(me.caseId==='the-last-recording'?'The Last Recording':me.caseId);await files(me.caseId,$('#buyer-files'),false);}say('');}
 
 let caseRecords=[],orderDraft=[],activeCaseKey=null,orderSaving=false,lastAdminPath=null;
 const slugify=text=>text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
@@ -264,7 +273,52 @@ function renderAdminRoute(){
  for(const [id,match]of [['overview',view==='overview'],['products',['products','seasons','notes','mysteries','jeopardy','cards','case'].includes(view)],['access',view==='access'],['settings',view==='settings'],['accounts',view==='accounts']]){const a=$('#nav-'+id);if(match)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
  breadcrumb(crumbs);if(path!==lastAdminPath){window.scrollTo(0,0);lastAdminPath=path;}
 }
-let productTreeRequest=0,selectedProduct=null;
+let productTreeRequest=0,selectedProduct=null,editingMainProduct=false;
+function updateCatalogueCount(nodes){
+ $('#stat-products').textContent=String(nodes.filter(node=>node.parent===null&&!node.inactive).length);
+}
+function openMainProductForm(entry){
+ editingMainProduct=!!entry;
+ if(entry)$('#product-tree-kind').add(new Option('Main product details','product'));
+ $('#product-tree-kind').value='product';
+ $('#product-tree-name').value=entry?.title||'';
+ $('#catalogue-description').value=entry?.description||'';
+ $('#catalogue-image').value='';
+ $('#catalogue-image-remove').checked=false;
+ $('#catalogue-image-remove-label').hidden=!entry?.image;
+ $('#catalogue-image-status').textContent=entry?.image?'Current image is saved. Select a file to replace it.':'Uses the MAVEN placeholder until an image is uploaded.';
+ $('#product-tree-create-status').textContent='';
+ $('#product-tree-create').hidden=false;
+ updateProductCreateLabel();
+ $('#product-tree-name').focus();
+}
+$('#catalogue-add-root').onclick=()=>openMainProductForm(null);
+$('#catalogue-cancel-details').onclick=()=>loadProductTree(selectedProduct?.id?encodeURIComponent(selectedProduct.id):null);
+$('#catalogue-image').onchange=()=>{
+ const file=$('#catalogue-image').files[0];
+ if(file){$('#catalogue-image-remove').checked=false;$('#catalogue-image-status').textContent=file.name;}
+};
+async function catalogueImage(file){
+ if(!file)return undefined;
+ const url=URL.createObjectURL(file);
+ try{
+  const image=new Image();
+  image.src=url;
+  await image.decode();
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const context=canvas.getContext('2d');
+  context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+  context.drawImage(image,0,0,canvas.width,canvas.height);
+  for(const quality of [0.8,0.65,0.5,0.35]){
+   const encoded=canvas.toDataURL('image/jpeg',quality);
+   if(encoded.length<=120000)return encoded;
+  }
+  throw Error('Choose a smaller product image.');
+ }finally{URL.revokeObjectURL(url);}
+}
 function productTreeLink(title,id){
  const link=node('a',title);
  link.href=id?'#products/catalogue/'+encodeURIComponent(id):'#products';
@@ -279,8 +333,12 @@ async function loadProductTree(encoded){
  $('#product-tree-create').hidden=true;
  $('#product-tree-upload').hidden=true;
  try{
-  const {nodes}=await api('admin/products');
+  const {nodes,catalogueVersion}=await api('admin/products');
   if(request!==productTreeRequest)return;
+  updateCatalogueCount(nodes);
+  const modern=catalogueVersion===2;
+  editingMainProduct=false;
+  $('#catalogue-add-root').hidden=!modern||!!id;
   const rows=new Map(nodes.map(row=>[row.id,row]));
   const current=rows.get(id);
   if(id&&!current){go('products');return;}
@@ -293,9 +351,10 @@ async function loadProductTree(encoded){
   for(const entry of parents)path.append(productTreeLink(entry.title,entry.id));
   $('#product-tree-title').textContent=current?.title||'Main products';
   if(current){
-   const toggle=node('button',current.archived?'Restore':'Archive');
+   const toggle=node('button',current.archived?'Restore':modern&&current.kind==='product'?'Remove from catalog':'Archive');
    toggle.type='button';toggle.className='secondary';
    toggle.onclick=async()=>{
+    if(modern&&current.kind==='product'&&!current.archived&&!confirm('Remove this main product and its apps from the storefront and member portal? You can restore it later.'))return;
     toggle.disabled=true;
     try{
      await api('admin/products',{action:current.archived?'restore':'archive',id});
@@ -303,6 +362,11 @@ async function loadProductTree(encoded){
     }catch(error){feedback.textContent=error.message;toggle.disabled=false;}
    };
    list.append(toggle);
+   if(modern&&current.kind==='product'&&!current.inactive){
+    const edit=node('button','Edit main product');edit.type='button';edit.className='secondary';
+    edit.onclick=()=>openMainProductForm(current);
+    list.append(edit);
+   }
    if(current.panel&&current.panel!=='cards'){
     const link=node('a','Open '+current.title+' tools');link.href='#products/'+current.panel;link.className='action-link';list.append(link);
    }
@@ -313,7 +377,7 @@ async function loadProductTree(encoded){
    link.className='product-card';list.append(link);
   }
   if(!children.length&&!current?.upload)list.append(node('p','No entries yet.'));
-  $('#product-tree-create').hidden=!!current?.inactive;
+  $('#product-tree-create').hidden=!!current?.inactive||(modern&&(!id||current?.kind==='app'));
   $('#product-tree-kind').replaceChildren(...(id?[new Option('Subcategory','category'),new Option('HTML app','app')]:[new Option('Main product','product')]));
   updateProductCreateLabel();
   $('#product-tree-upload').hidden=!current?.upload||current.inactive;
@@ -332,13 +396,18 @@ async function loadProductTree(encoded){
 function updateProductCreateLabel(){
  const kind=$('#product-tree-kind').value;
  const labels={app:'HTML app',category:'subcategory',product:'main product'};
- $('#product-tree-create-button').textContent='Create '+labels[kind];
+ $('#catalogue-main-details').hidden=kind!=='product';
+ $('#catalogue-cancel-details').hidden=kind!=='product';
+ $('#product-tree-kind').disabled=kind==='product';
+ $('#product-tree-create-button').textContent=editingMainProduct?'Save product details':'Create '+labels[kind];
  $('#product-tree-create-help').textContent=kind==='app'?'Create the app entry first. Its HTML file picker will open on the next screen.':'Create a group for apps and subcategories.';
 }
 $('#product-tree-kind').addEventListener('change',updateProductCreateLabel);
 wire('#product-tree-create',async()=>{
  const kind=$('#product-tree-kind').value;
- const {id}=await api('admin/products',{action:'create',parent:selectedProduct?.id||null,kind,title:$('#product-tree-name').value});
+ const image=kind==='product'?($('#catalogue-image-remove').checked?null:await catalogueImage($('#catalogue-image').files[0])):undefined;
+ const {id}=await api('admin/products',{action:editingMainProduct?'edit':'create',id:editingMainProduct?selectedProduct.id:undefined,
+  parent:selectedProduct?.id||null,kind,title:$('#product-tree-name').value,description:kind==='product'?$('#catalogue-description').value:'',image});
  $('#product-tree-name').value='';
  $('#product-tree-create-status').textContent='';
  go('products/catalogue/'+encodeURIComponent(id));

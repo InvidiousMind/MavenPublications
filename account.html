@@ -35,7 +35,7 @@ function googleSdk(){if(!googleSdkPromise)googleSdkPromise=new Promise((resolve,
 async function setupGoogle(intent){const request=++googleRequest,target=$(intent==='link'?'google-link-button':'google-login-button'),status=$(intent==='link'?'google-link-status':'google-login-status');target.replaceChildren();status.textContent='Loading Google sign-in…';try{const config=await api('account/google/challenge',{intent,...(intent==='link'?{password:$('google-link-password').value}:{})});$('google-link-password').value='';await googleSdk();if(request!==googleRequest)return;window.google.accounts.id.initialize({client_id:config.clientId,nonce:config.nonce,ux_mode:'popup',auto_select:false,callback:async response=>{if(request!==googleRequest)return;status.textContent='Signing in…';try{const data=await api('account/google',{credential:response.credential,nonce:config.nonce,remember:$('remember-account').checked});googleRequest++;await load();notice(data.linked?'Google is linked. Your existing products are still on this account.':data.created?'Your Google account is ready.':'Welcome back.');}catch(error){status.textContent=error.message;notice(error.message,true);}}});window.google.accounts.id.renderButton(target,{type:'standard',theme:'outline',size:'large',text:intent==='link'?'continue_with':'signin_with',shape:'rectangular'});status.textContent='';}catch(error){if(request===googleRequest)status.textContent=error.message;}}
 function googleAccountSettings(data){$('google-link-state').textContent=data.googleLinked?'Signed in with '+data.googleEmail+'.':'Link Google to keep using this account.';$('google-link-form').hidden=!!data.googleLinked;$('google-link-button').replaceChildren();$('google-link-status').textContent='';$('google-link-password').value='';}
 
-function showAuth(){collectionRequest++;caseRequest++;googleRequest++;setupGoogle('login');$('account-loading').hidden=true;$('customer-dashboard').hidden=true;$('account-auth').hidden=false;$('unlocked-products').replaceChildren();currentItems=[];$('account-heading').textContent='Make yourself at home.';$('account-intro').textContent='Sign in, activate a product code once, and return to your unlocked products whenever you are ready.';}
+function showAuth(){rebuiltProducts=null;collectionRequest++;caseRequest++;googleRequest++;setupGoogle('login');$('account-loading').hidden=true;$('customer-dashboard').hidden=true;$('account-auth').hidden=false;$('unlocked-products').replaceChildren();currentItems=[];$('account-heading').textContent='Make yourself at home.';$('account-intro').textContent='Sign in, activate a product code once, and return to your unlocked products whenever you are ready.';}
 const element=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
 function productItems(items){const grouped=new Map();for(const item of items){const key=item.productId+':'+(item.caseId||''),old=grouped.get(key);if(!old||(item.status==='active'&&old.status!=='active')||(item.status===old.status&&item.expires>old.expires))grouped.set(key,item);}return [...grouped.values()].sort((a,b)=>(a.status==='active'?0:1)-(b.status==='active'?0:1)||a.title.localeCompare(b.title));}
 function seasonsCard(item){
@@ -64,7 +64,7 @@ function itemCard(item){
  return card;
 }
 const memberViews=['overview','products','activate','settings'];
-let memberCollection={items:[],freeItems:[]},collectionRequest=0;
+let memberCollection={items:[],freeItems:[]},collectionRequest=0, rebuiltProducts=null;
 const memberLevels=['a1','a2','b1','b2','c1','c2'];
 const memberGroups=[{key:'notes',title:'MAVEN Notes',href:'/maven-notes',match:i=>i.productId==='maven-notes'||i.productId.startsWith('maven-notes-')},{key:'cards',title:'MAVEN Cards',href:'/maven-cards',match:i=>i.productId.startsWith('maven-cards--')||i.productId.startsWith('maven-talks')||['maven-sat','maven-toefl','maven-ielts'].includes(i.productId)},{key:'jeopardy',title:'Speaking Jeopardy',href:'/speaking-jeopardy',match:i=>i.productId.startsWith('speaking-jeopardy')},{key:'mysteries',title:'MAVEN Classic Mysteries',href:'/maven-mysteries',match:i=>i.productId==='mysteries'},{key:'seasons',title:'MAVEN Mystery Seasons',href:'/products#mystery-seasons',match:i=>i.productId==='maven-mystery-seasons'}];
 let extraProductGroups=[];
@@ -77,9 +77,13 @@ function catalogueRoot(nodes,id){
 function collectionTabBar(parent,label,entries,selected){const nav=element('nav','');nav.className='member-product-tabs collection-subtabs';nav.setAttribute('aria-label',label);for(const entry of entries){const a=element('a',entry.title);a.href='#products/'+entry.path;if(entry.key===selected)a.setAttribute('aria-current','page');nav.append(a);}parent.append(nav);}
 function memberRoute(){
  if($('customer-dashboard').hidden)return;
- const parts=location.hash.slice(1).split('/'),hasCase=new URLSearchParams(location.search).has('case'),view=memberViews.includes(parts[0])?parts[0]:(hasCase?'products':'overview');
+ const parts=location.hash.slice(1).split('/'),hasCase=new URLSearchParams(location.search).has('case'),view=rebuiltProducts&&parts[0]==='activate'?'products':memberViews.includes(parts[0])?parts[0]:(hasCase?'products':'overview');
  for(const name of memberViews)$('member-view-'+name).hidden=name!==view;
  document.querySelectorAll('[data-member-view]').forEach(link=>{if(link.dataset.memberView===view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+ if(rebuiltProducts){
+  if(view==='products')renderRebuiltProducts(parts);
+  return;
+ }
  const category=hasCase&&parts[0]!=='products'?'mysteries':allProductGroups().some(g=>g.key===parts[1])?parts[1]:'notes';
  document.querySelectorAll('[data-member-category]').forEach(link=>{if(view==='products'&&link.dataset.memberCategory===category)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  if(view==='products')renderSelectedCollection(category,parts.slice(2));else collectionRequest++;
@@ -88,6 +92,57 @@ function memberRoute(){
  if(view!=='products'||category!=='mysteries'){caseRequest++;$('account-case').hidden=true;const url=new URL(location.href);if(url.searchParams.has('case')){url.searchParams.delete('case');history.replaceState(null,'',url.pathname+url.search+url.hash);}}
 }
 window.addEventListener('hashchange',memberRoute);
+function rebuiltProductCard(item){
+ const card=element('article','');card.className='unlocked-item';
+ card.append(element('h3',item.title));
+ const active=item.status==='active';
+ const status=item.status==='expired'?'Expired':!item.ready?'Being prepared':!active?'Access required':
+  item.vip?'Included with VIP':'License active until '+new Date(item.expires+10800000).toISOString().slice(0,10);
+ card.append(element('p',status));
+ if(active&&item.ready){
+  const link=element('a','Open resource ↗');link.className='account-button';link.href=item.destination;card.append(link);
+ }else if(!active){
+  const button=element('button','Purchase license');button.type='button';button.className='account-button';
+  const message=element('p','');message.setAttribute('role','status');
+  button.onclick=()=>{message.textContent="Purchasing isn't available for this product yet.";};
+  card.append(button,message);
+ }
+ return card;
+}
+function renderRebuiltProducts(parts){
+ const {items,nodes}=rebuiltProducts,mode=parts[1]==='other'?'other':'active';
+ const area=$('unlocked-products'),nav=$('member-product-tabs');
+ area.replaceChildren();nav.replaceChildren();$('empty-products').hidden=true;
+ collectionTabBar(nav,'Product access',[{key:'active',title:'Active Products',path:'active'},{key:'other',title:'Other Products',path:'other'}],mode);
+ const roots=[...nodes.values()].filter(node=>node.parent===null);
+ const root=roots.find(node=>node.id===parts[2])||roots[0];
+ collectionTabBar(nav,'Main products',roots.map(node=>({key:node.id,title:node.title,path:mode+'/'+node.id})),root?.id);
+ const section=element('section','');section.className='collection-group';area.append(section);
+ const grid=element('div','');grid.className='unlocked-grid';
+ if(root){
+  section.append(element('h3',root.title));
+  let selected=root.id;
+  const ancestors=[mode,root.id];
+  for(let depth=3;;depth++){
+   const categories=[...nodes.values()].filter(node=>node.parent===selected&&node.kind==='category');
+   if(!categories.length)break;
+   const category=categories.find(node=>node.id===parts[depth])||categories[0];
+   collectionTabBar(section,'Subcategories',categories.map(node=>({key:node.id,title:node.title,path:[...ancestors,node.id].join('/')})),category.id);
+   selected=category.id;ancestors.push(selected);
+  }
+  const scope=new Set(ancestors.slice(1));
+  const available=items.filter(item=>scope.has(nodes.get(item.id)?.parent));
+  for(const item of available.filter(row=>mode==='other'?row.status==='other':row.status!=='other'))grid.append(rebuiltProductCard(item));
+  if(!grid.childElementCount)section.append(element('p',available.length?'No apps in this view.':'Currently in development.'));
+ }else section.append(element('p','Currently in development.'));
+ if(grid.childElementCount)section.append(grid);
+ const expired=mode==='active'?items.filter(item=>item.status==='expired'&&!nodes.has(item.id)):[];
+ if(expired.length){
+  section.append(element('h3','Expired licenses'));
+  const history=element('div','');history.className='unlocked-grid';
+  history.append(...expired.map(rebuiltProductCard));section.append(history);
+ }
+}
 function renderCollection(items,freeItems,cards,productTree=[]){
  const nodes=new Map(productTree.map(node=>[node.id,node]));
  const roots=new Set(items.map(item=>catalogueRoot(nodes,item.productId)?.id));
@@ -165,7 +220,11 @@ function renderSelectedCollection(category,parts=[]){
  }
  const explore=element('a','Explore '+group.title+' ↗');explore.href=group.href;explore.className='collection-explore';section.append(explore);
 }
-async function load(){try{const data=await api('account/me');const purchased=productItems(data.items),freeItems=data.freeItems||[];currentItems=productItems([...purchased,...freeItems]);$('account-loading').hidden=true;$('account-auth').hidden=true;$('customer-dashboard').hidden=false;$('vip-thanks').hidden=!data.vip;$('account-username').textContent=data.displayName||data.googleEmail||'MAVEN member';$('member-welcome').textContent='Welcome back'+(data.displayName?', '+data.displayName:'')+'.';$('member-active-count').textContent=purchased.filter(i=>i.status==='active').length;$('member-free-count').textContent=freeItems.length;googleAccountSettings(data);$('account-heading').textContent='Your MAVEN dashboard.';$('account-intro').textContent=data.vip?'VIP membership: all current and future products are included, with no expiry.':'Your products and the original 10 free mysteries, in one place.';renderCollection(purchased,freeItems,data.cards,data.productTree);const selected=new URLSearchParams(location.search).get('case');if(selected)await showCase(selected);else{$('account-case').hidden=true;caseRequest++;}memberRoute();}catch(error){if(error.status===401){showAuth();}else{ $('account-loading').hidden=true;notice(error.message,true);}}}
+async function load(){try{const data=await api('account/me');const purchased=productItems(data.items),freeItems=data.freeItems||[];currentItems=productItems([...purchased,...freeItems]);$('account-loading').hidden=true;$('account-auth').hidden=true;$('customer-dashboard').hidden=false;$('vip-thanks').hidden=!data.vip;$('account-username').textContent=data.displayName||data.googleEmail||'MAVEN member';$('member-welcome').textContent='Welcome back'+(data.displayName?', '+data.displayName:'')+'.';$('member-active-count').textContent=purchased.filter(i=>i.status==='active').length;$('member-free-count').textContent=freeItems.length;googleAccountSettings(data);$('account-heading').textContent='Your MAVEN dashboard.';$('account-intro').textContent=data.vip?'VIP membership: all current and future products are included, with no expiry.':'Your products and the original 10 free mysteries, in one place.';rebuiltProducts=data.catalogueVersion===2?{items:purchased,nodes:new Map(data.productTree.map(node=>[node.id,node]))}:null;
+ if(rebuiltProducts){
+  $('product-count').textContent='('+purchased.filter(item=>item.status==='active').length+')';
+  document.querySelectorAll('[data-member-view="activate"]').forEach(link=>{link.hidden=true;});
+ }else renderCollection(purchased,freeItems,data.cards,data.productTree);const selected=new URLSearchParams(location.search).get('case');if(selected)await showCase(selected);else{$('account-case').hidden=true;caseRequest++;}memberRoute();}catch(error){if(error.status===401){showAuth();}else{ $('account-loading').hidden=true;notice(error.message,true);}}}
 async function showCase(id){const item=currentItems.find(i=>i.productId==='mysteries'&&i.caseId===id&&i.status==='active');if(!item){$('account-case').hidden=true;notice('This case is not active on your account.',true);return;}if(!location.hash.startsWith('#products/mysteries')){history.replaceState(null,'','#products/mysteries/'+(item.free?'free':'purchased'));memberRoute();}const request=++caseRequest;const data=await api('files?case='+encodeURIComponent(id));if(request!==caseRequest)return;$('account-case').hidden=false;$('account-case-title').textContent=item.title;const area=$('account-case-files');area.replaceChildren();if(!data.files.length)area.append(element('p','Case files are being prepared. Please check back later.'));const order=['instructions','case-file','hints','solution'];for(const file of data.files.sort((a,b)=>order.indexOf(a.category)-order.indexOf(b.category))){const row=element('div','');row.className='account-file';row.append(element('strong',file.name));const link=element('a','Open PDF ↗');link.href='/api/download/'+encodeURIComponent(id)+'/'+file.id;link.target='_blank';link.rel='noopener';if(['hints','solution'].includes(file.category)){const details=element('details','');details.append(element('summary',file.category==='solution'?'Reveal solution (spoilers)':'Reveal hints (spoilers)'),link);row.append(details);}else row.append(link);area.append(row);}$('account-case').scrollIntoView({behavior:'smooth',block:'start'});}
 function wire(id,action){$(id).addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter||$(id).querySelector('button');button.disabled=true;notice('Working…');try{await action();}catch(error){notice(error.message,true);}finally{button.disabled=false;}});}
 wire('activate-form',async()=>{const result=await api('account/activate',{code:$('activation-code').value.trim()});$('activation-code').value='';location.hash=result.destination==='/account#products/seasons'?'products/seasons':'products';await load();notice('Product activated. You can now open it from your dashboard.');});

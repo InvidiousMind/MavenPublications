@@ -3,6 +3,7 @@
   "main": "worker.mjs",
   "compatibility_date": "2026-11-13",
   "keep_vars": true,
+  "vars": {"CATALOGUE_REBUILD": "1"},
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
