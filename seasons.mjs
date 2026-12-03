@@ -123,19 +123,22 @@ async function route({db,env,session:readSession,limited},request) {
       await bucket.put(key,bytes,{httpMetadata:{contentType:types[key.split('.').pop()]}});
       return json({ok:true});
     }
-    if (action==='admin/terminal-release' && post) {
+    if (action==='admin/terminal-release') {
       if (!bucket) return error('Private media storage is not configured.',503);
-      const {clips,transcript}= (await import('./seasons-content.mjs')).briefingForEdition(true);
+      const {briefingForEdition,reactionFiles}=await import('./seasons-content.mjs');
+      const {clips,transcript}=briefingForEdition(true);
       const keys=[
         ...['start.pdf','audit.pdf','journals.pdf',...fileNumbers.map(n=>'case-'+n+'.pdf'),...terminalImages,transcript].map(terminalKey),
         ...clips.map(clip=>isTerminalBriefingAsset(clip.filename)?terminalKey(clip.filename):(clip.scope==='shared'?'shared':episode)+'/'+clip.filename)
       ];
+      keys.push(...['solution.pdf','host-guide.pdf',...Object.values(reactionFiles).map(file=>file+'.mp4')].map(name=>(name.endsWith('.pdf')?episode:'shared')+'/'+name));
       const missing=[];
       for(let i=0;i<keys.length;i+=6){
         const batch=keys.slice(i,i+6);
         const objects=await Promise.all(batch.map(key=>bucket.head(key)));
         missing.push(...batch.filter((_,index)=>!objects[index]));
       }
+      if(!post)return json({active:await db.get('seasons:active-edition')==='terminal-v02',missing});
       if(missing.length)return error('Missing release files: '+missing.map(key=>key.split('/').pop()).join(', '),409);
       await db.put('seasons:active-edition','terminal-v02');
       return json({ok:true});
@@ -163,7 +166,8 @@ async function route({db,env,session:readSession,limited},request) {
     if (!await seasonsProductAccess(db,session)) return error('Active Episode 1 product access required.',403);
     const {briefingForEdition,credit,reactionFiles} = await import('./seasons-content.mjs');
     const terminal=await db.get('seasons:active-edition')==='terminal-v02';
-    const audioV07=terminal&&!!bucket&&(await Promise.all(v07Files.map(name=>bucket.head(terminalKey(name))))).every(Boolean);
+    if (env.CATALOGUE_REBUILD==='1' && !terminal) return error('The Last Loan is being prepared.',409);
+    const audioV07=terminal&&!!bucket&&(env.CATALOGUE_REBUILD!=='1'||env.SEASONS_V07_APPROVED==='1')&&(await Promise.all(v07Files.map(name=>bucket.head(terminalKey(name))))).every(Boolean);
     const {clips,transcript}=briefingForEdition(terminal,audioV07);
     const progressKey='seasons:solo:'+session.userId;
     const auditUnlocked = progress=>progress.shown&&fileNumbers.every(file=>progress.journals[file]?.complete);
@@ -241,9 +245,10 @@ async function route({db,env,session:readSession,limited},request) {
   }
   const grant = await seasonsHostAccess(db,session);
   if (action === 'create' && post) {
+    if (env.CATALOGUE_REBUILD==='1' && await db.get('seasons:active-edition')!=='terminal-v02') return error('The Last Loan is being prepared.',409);
     if (!grant) return error('Active Episode 1 host access required.',403);
     const edition=url.searchParams.get('edition')==='terminal-v02'?'terminal-v02':await db.get('seasons:active-edition');
-    const audioV07=edition==='terminal-v02' && !!bucket &&
+    const audioV07=edition==='terminal-v02' && !!bucket && (env.CATALOGUE_REBUILD!=='1'||env.SEASONS_V07_APPROVED==='1') &&
       (await Promise.all(v07Files.map(name=>bucket.head(terminalKey(name))))).every(Boolean);
     for (let attempt=0;attempt<8;attempt++) {
       const code = roomCode();

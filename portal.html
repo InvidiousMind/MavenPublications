@@ -103,7 +103,8 @@ body.admin-session main>#logout{display:none}body.admin-session #message:empty{d
 <label>Versioned release files <input type="file" name="files" multiple required accept=".pdf,.png,.mp4,.txt"></label>
 <button type="submit">Upload release files</button>
 </form>
-<button type="button" id="terminal-activate">Activate for new hosted rooms</button>
+<button type="button" id="terminal-check">Check private release files</button>
+<button type="button" id="terminal-activate">Activate for Host and Solo</button>
 <p id="terminal-status" role="status"></p>
 </div>
 <div class="box">
@@ -200,8 +201,15 @@ terminalUpload.onsubmit=async event=>{
  }catch(error){terminalStatus.textContent='Uploaded '+uploaded+' of '+files.length+'. '+error.message;}
  finally{submit.disabled=false;}
 };
+$('#terminal-check').onclick=async()=>{
+ try{
+  const {active,missing}=await api('seasons/admin/terminal-release');
+  terminalStatus.textContent=(active?'Terminal V02 is active. ':'Terminal V02 is staged. ')+
+   (missing.length?'Missing: '+missing.join(', '):'All required files are present.');
+ }catch(error){terminalStatus.textContent=error.message;}
+};
 $('#terminal-activate').onclick=async()=>{
- try{await api('seasons/admin/terminal-release',{});terminalStatus.textContent='Terminal V02 is active for new hosted rooms.';}
+ try{await api('seasons/admin/terminal-release',{});terminalStatus.textContent='Terminal V02 is active for Host and Solo.';}
  catch(error){terminalStatus.textContent=error.message;}
 };
 function renderSeasonsUploads(){
@@ -370,6 +378,10 @@ async function loadProductTree(encoded){
    if(current.panel&&current.panel!=='cards'){
     const link=node('a','Open '+current.title+' tools');link.href='#products/'+current.panel;link.className='action-link';list.append(link);
    }
+  }
+  if(!current){
+   const development=node('a','Mystery Seasons Development');
+   development.href='#products/seasons';development.className='action-link';list.append(development);
   }
   const children=nodes.filter(row=>row.parent===id);
   for(const child of children){
@@ -567,7 +579,8 @@ function accountRoute(id){managedSelection=id;if(!accountRows.length)loadAccount
 const accessStatus=p=>p.status||(p.enabled?'active':'available');
 const accessCategory=p=>p.group||'Other products';
 const accessDate=ms=>new Date(ms+10800000).toISOString().slice(0,10);
-function accessChanges(){return [...managedChecks.values()].filter(e=>e.selected!==e.product.enabled);}
+function accessPending(entry){return entry.selected!==entry.product.enabled||entry.selected&&!!entry.duration;}
+function accessChanges(){return [...managedChecks.values()].filter(accessPending);}
 function accessDirty(){const changes=accessChanges(),grants=changes.filter(e=>e.selected).length,revokes=changes.length-grants;$('#save-managed-access').disabled=!changes.length;$('#managed-pending-count').hidden=!changes.length;$('#managed-pending-count').textContent=changes.length+' pending';$('#managed-change-summary').textContent=changes.length?grants+' to grant · '+revokes+' to revoke':'No unsaved changes';$('#reload-managed-account').textContent=changes.length?'Discard changes and reload':'Reload account';}
 function renderManagedProducts(){
  if(!managedData)return;
@@ -582,7 +595,17 @@ function renderManagedProducts(){
  const matches=matchingEntries.filter(entry=>!entry.product.seasonsAccess);
  if(matchingEntries.some(entry=>entry.product.seasonsAccess))matches.push(seasonEntries);
  const pages=Math.max(1,Math.ceil(matches.length/managedPageSize));managedPage=Math.min(managedPage,pages);const start=(managedPage-1)*managedPageSize,area=$('#managed-products');area.replaceChildren();
- function renderAccessRow(entry){const {product}=entry,pending=entry.selected!==product.enabled,status=accessStatus(product),row=node('article','');row.className='access-product-row';const copy=node('div','');copy.className='access-product-copy';copy.append(node('small',accessCategory(product)),node('h4',product.title));const badge=node('span',status==='active'?'Active':status==='expired'?'Expired':status==='revoked'?'Revoked':'Not unlocked');badge.className='access-product-status '+status;copy.append(badge);const meta=product.vipAccess?'VIP access · No expiry':product.expires?(status==='active'?'Access ends ':status==='expired'?'Expired on ':'Previous expiry ')+accessDate(product.expires):product.caseStatus?'Case status: '+product.caseStatus:'Ready to grant access';copy.append(node('p',meta));if(product.enabled&&!product.vipAccess)copy.append(node('p',product.codeAccess&&product.directAccess?'Access code and admin grant':product.codeAccess?'Activated with a product code':'Granted by admin'));if(pending){const draft=node('p',entry.selected?product.seasonsAccess?'Pending: grant for one year':'Pending: grant until '+$('#managed-expiry').value:'Pending: revoke all access to this product');draft.className='access-draft';copy.append(draft);}const button=node('button',pending?'Undo change':product.enabled?'Revoke access':product.key==='seasons:host'?'Assign host · 1 year':product.key==='seasons:product'?'Assign Solo · 1 year':status==='available'?'Grant access':'Grant again');if(product.archived&&!product.enabled){button.disabled=true;button.textContent='Archived';}if(managedData.vip&&!product.seasonsAccess){button.disabled=true;if(product.vipAccess)button.textContent='Included with VIP';}button.type='button';button.className=entry.selected&&!pending?'access-revoke':'secondary';button.setAttribute('aria-label',button.textContent+' to '+product.title);button.onclick=()=>{entry.selected=pending?product.enabled:!product.enabled;accessDirty();renderManagedProducts();};row.append(copy,button);return row;}
+ function renderAccessRow(entry){const {product}=entry,pending=accessPending(entry),status=accessStatus(product),row=node('article','');row.className='access-product-row';const copy=node('div','');copy.className='access-product-copy';copy.append(node('small',accessCategory(product)),node('h4',product.title));const badge=node('span',status==='active'?'Active':status==='expired'?'Expired':status==='revoked'?'Revoked':'Not unlocked');badge.className='access-product-status '+status;copy.append(badge);const meta=product.vipAccess?'VIP access · No expiry':product.expires?(status==='active'?'Access ends ':status==='expired'?'Expired on ':'Previous expiry ')+accessDate(product.expires):product.caseStatus?'Case status: '+product.caseStatus:'Ready to grant access';copy.append(node('p',meta));if(product.enabled&&!product.vipAccess)copy.append(node('p',product.codeAccess&&product.directAccess?'Access code and admin grant':product.codeAccess?'Activated with a product code':'Granted by admin'));if(pending){const draft=node('p',entry.selected?product.seasonsAccess?'Pending: '+(entry.duration===7?'7 days':'1 year'):'Pending: grant until '+$('#managed-expiry').value:'Pending: revoke all access to this product');draft.className='access-draft';copy.append(draft);}const button=node('button',pending?'Undo change':product.enabled?'Revoke access':product.key==='seasons:host'?'Assign host · 1 year':product.key==='seasons:product'?'Assign Solo · 1 year':status==='available'?'Grant access':'Grant again');if(product.archived&&!product.enabled){button.disabled=true;button.textContent='Archived';}if(managedData.vip&&!product.seasonsAccess){button.disabled=true;if(product.vipAccess)button.textContent='Included with VIP';}button.type='button';button.className=entry.selected&&!pending?'access-revoke':'secondary';button.setAttribute('aria-label',button.textContent+' to '+product.title);button.onclick=()=>{entry.duration=null;entry.selected=pending?product.enabled:!product.enabled;accessDirty();renderManagedProducts();};row.append(copy,button);
+ if(product.seasonsAccess&&!product.archived&&!pending){
+  if(!product.enabled)button.hidden=true;
+  for(const [duration,label] of [[7,'7 days'],[365,'1 year']]){
+   const grant=node('button',(product.enabled?'Extend · ':'Grant · ')+label);
+   grant.type='button';grant.className='secondary';
+   grant.onclick=()=>{entry.duration=duration;entry.selected=true;accessDirty();renderManagedProducts();};
+   row.append(grant);
+  }
+ }
+ return row;}
  for(const entry of matches.slice(start,start+managedPageSize)){
   if(!Array.isArray(entry)){area.append(renderAccessRow(entry));continue;}
   const episode=node('section','');
@@ -604,7 +627,7 @@ $('#seasons-code').onclick=async()=>{
 };
 $('#reload-managed-account').onclick=()=>{if(managedData)loadManagedAccount(managedData.id);};
 $('#managed-vip-toggle').onclick=async()=>{if(!managedData)return;const id=managedData.id,vip=!managedData.vip;if(accessChanges().length){managedFeedback('Save or discard individual access changes before changing VIP status.',true);return;}$('#managed-vip-toggle').disabled=true;try{await api('admin/account/vip',{userId:id,vip,accessRevision:managedData.accessRevision});const row=accountRows.find(a=>a.id===id);if(row)row.vip=vip;if(managedSelection===id){await loadManagedAccount(id);managedFeedback(vip?'VIP enabled. Current and future products are included automatically.':'VIP removed. Individual product access is restored.');}}catch(error){if(managedSelection===id){managedFeedback(error.message,true);$('#managed-vip-toggle').disabled=false;}}};
-$('#save-managed-access').onclick=async()=>{if(!managedData)return;const id=managedData.id,revision=managedData.accessRevision,changes=[...managedChecks].filter(([,entry])=>entry.selected!==entry.product.enabled).map(([key,entry])=>({key,enabled:entry.selected,...(entry.selected&&!entry.product.seasonsAccess?{expiresOn:$('#managed-expiry').value}:{})}));if(!changes.length)return;$('#save-managed-access').disabled=true;managedFeedback('Saving access changes…');try{await api('admin/account/access',{userId:id,accessRevision:revision,changes});if(managedSelection===id){await loadManagedAccount(id);managedFeedback('Access changes saved. The customer dashboard now reflects this access.');}}catch(error){if(managedSelection===id){managedFeedback(error.message,true);accessDirty();}}};
+$('#save-managed-access').onclick=async()=>{if(!managedData)return;const id=managedData.id,revision=managedData.accessRevision,changes=[...managedChecks].filter(([,entry])=>accessPending(entry)).map(([key,entry])=>({key,enabled:entry.selected,...(entry.selected?(entry.product.seasonsAccess?{duration:entry.duration??365}:{expiresOn:$('#managed-expiry').value}):{})}));if(!changes.length)return;$('#save-managed-access').disabled=true;managedFeedback('Saving access changes…');try{await api('admin/account/access',{userId:id,accessRevision:revision,changes});if(managedSelection===id){await loadManagedAccount(id);managedFeedback('Access changes saved. The customer dashboard now reflects this access.');}}catch(error){if(managedSelection===id){managedFeedback(error.message,true);accessDirty();}}};
 wire('#managed-delete-form',async()=>{if(!managedData)throw Error('Select a member first.');const id=managedData.id,username=managedData.username;if($('#managed-delete-confirmation').value!==username)throw Error('Type the selected member’s exact username to confirm deletion.');await api('admin/account/delete',{userId:id,confirmation:$('#managed-delete-confirmation').value});accountRows=accountRows.filter(account=>account.id!==id);if(managedSelection===id){accountDetailId++;managedData=null;managedSelection=null;managedChecks=new Map();$('#managed-account').hidden=true;$('#managed-delete-form').reset();$('#managed-products').replaceChildren();go('accounts');}paintAccounts();await loadAccounts();say('Member '+username+' was permanently deleted. Their sign-ins and product access have been ended.');});
 
 

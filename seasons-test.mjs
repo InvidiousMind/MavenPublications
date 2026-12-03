@@ -273,3 +273,33 @@ assert.equal(redemption.status,200);
 assert.ok(Math.abs((await redemption.json()).expires-yearFromNow())<2000);
 assert.equal((await alternateAction('reveal')).status,409);
 console.log('Mystery Seasons hosted flow, member grants, private delivery and all outcomes passed.');
+
+vault.env.CATALOGUE_REBUILD='1';
+const accountPath='/api/admin/account?id='+first;
+let account=await (await call(accountPath,{cookie:admin})).json();
+assert.ok(account.products.some(item=>item.key==='seasons:host'));
+assert.ok(account.products.some(item=>item.key==='seasons:product'));
+const saveAccess=changes=>call('/api/admin/account/access',{cookie:admin,body:{
+  userId:first,accessRevision:account.accessRevision,changes
+}});
+assert.equal((await saveAccess([{key:'seasons:product',enabled:true,duration:30}])).status,400);
+assert.equal((await saveAccess([
+  {key:'seasons:product',enabled:true,duration:7},
+  {key:'seasons:host',enabled:true,duration:365}
+])).status,200);
+const soloGrant=await db.get('seasons:product:'+first);
+assert.ok(soloGrant.expires>Date.now()+6*86400000);
+assert.ok(soloGrant.expires<=Date.now()+7*86400000);
+const hostGrant=await db.get('seasons:host:'+first);
+account=await (await call(accountPath,{cookie:admin})).json();
+assert.equal((await saveAccess([{key:'seasons:host',enabled:true,duration:7}])).status,200);
+assert.deepEqual(await db.get('seasons:host:'+first),hostGrant);
+await db.put('seasons:active-edition','terminal-v02');
+const restored=await (await call('/api/account/me',{cookie:host})).json();
+assert.equal(restored.items.find(item=>item.id==='seasons:host').destination,'/mystery-seasons-game?host=1');
+assert.equal(restored.items.find(item=>item.id==='seasons:product').destination,'/mystery-seasons-game?product=1');
+const restoredCode=await (await call(path('admin/code'),{cookie:admin,body:{}})).json();
+assert.equal((await call('/api/account/activate',{cookie:other,body:restoredCode})).status,200);
+assert.equal((await call(path('admin/terminal-release'),{cookie:other})).status,403);
+assert.ok((await (await call(path('admin/terminal-release'),{cookie:admin})).json()).missing.length);
+console.log('Rebuilt catalog Seasons activation, timed account grants and private release checks passed.');
