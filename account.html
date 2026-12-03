@@ -77,7 +77,7 @@ function catalogueRoot(nodes,id){
 function collectionTabBar(parent,label,entries,selected){const nav=element('nav','');nav.className='member-product-tabs collection-subtabs';nav.setAttribute('aria-label',label);for(const entry of entries){const a=element('a',entry.title);a.href='#products/'+entry.path;if(entry.key===selected)a.setAttribute('aria-current','page');nav.append(a);}parent.append(nav);}
 function memberRoute(){
  if($('customer-dashboard').hidden)return;
- const parts=location.hash.slice(1).split('/'),hasCase=new URLSearchParams(location.search).has('case'),view=rebuiltProducts&&parts[0]==='activate'?'products':memberViews.includes(parts[0])?parts[0]:(hasCase?'products':'overview');
+ const parts=location.hash.slice(1).split('/'),hasCase=new URLSearchParams(location.search).has('case'),view=memberViews.includes(parts[0])?parts[0]:(hasCase?'products':'overview');
  for(const name of memberViews)$('member-view-'+name).hidden=name!==view;
  document.querySelectorAll('[data-member-view]').forEach(link=>{if(link.dataset.memberView===view)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  if(rebuiltProducts){
@@ -100,7 +100,7 @@ function rebuiltProductCard(item){
   item.vip?'Included with VIP':'License active until '+new Date(item.expires+10800000).toISOString().slice(0,10);
  card.append(element('p',status));
  if(active&&item.ready){
-  const link=element('a','Open resource ↗');link.className='account-button';link.href=item.destination;card.append(link);
+  const link=element('a',item.id==='seasons:host'?'Host Game ↗':item.id==='seasons:product'?'Play Solo ↗':'Open resource ↗');link.className='account-button';link.href=item.destination;card.append(link);
  }else if(!active){
   const button=element('button','Purchase license');button.type='button';button.className='account-button';
   const message=element('p','');message.setAttribute('role','status');
@@ -136,6 +136,12 @@ function renderRebuiltProducts(parts){
   if(!grid.childElementCount)section.append(element('p',available.length?'No apps in this view.':'Currently in development.'));
  }else section.append(element('p','Currently in development.'));
  if(grid.childElementCount)section.append(grid);
+ const seasons=mode==='active'?items.filter(item=>item.status==='active'&&item.id.startsWith('seasons:')):[];
+ if(seasons.length){
+  section.append(element('h3','MAVEN Mystery Seasons'));
+  const licences=element('div','');licences.className='unlocked-grid';
+  licences.append(...seasons.map(rebuiltProductCard));section.append(licences);
+ }
  const expired=mode==='active'?items.filter(item=>item.status==='expired'&&!nodes.has(item.id)):[];
  if(expired.length){
   section.append(element('h3','Expired licenses'));
@@ -223,7 +229,7 @@ function renderSelectedCollection(category,parts=[]){
 async function load(){try{const data=await api('account/me');const purchased=productItems(data.items),freeItems=data.freeItems||[];currentItems=productItems([...purchased,...freeItems]);$('account-loading').hidden=true;$('account-auth').hidden=true;$('customer-dashboard').hidden=false;$('vip-thanks').hidden=!data.vip;$('account-username').textContent=data.displayName||data.googleEmail||'MAVEN member';$('member-welcome').textContent='Welcome back'+(data.displayName?', '+data.displayName:'')+'.';$('member-active-count').textContent=purchased.filter(i=>i.status==='active').length;$('member-free-count').textContent=freeItems.length;googleAccountSettings(data);$('account-heading').textContent='Your MAVEN dashboard.';$('account-intro').textContent=data.vip?'VIP membership: all current and future products are included, with no expiry.':'Your products and the original 10 free mysteries, in one place.';rebuiltProducts=data.catalogueVersion===2?{items:purchased,nodes:new Map(data.productTree.map(node=>[node.id,node]))}:null;
  if(rebuiltProducts){
   $('product-count').textContent='('+purchased.filter(item=>item.status==='active').length+')';
-  document.querySelectorAll('[data-member-view="activate"]').forEach(link=>{link.hidden=true;});
+
  }else renderCollection(purchased,freeItems,data.cards,data.productTree);const selected=new URLSearchParams(location.search).get('case');if(selected)await showCase(selected);else{$('account-case').hidden=true;caseRequest++;}memberRoute();}catch(error){if(error.status===401){showAuth();}else{ $('account-loading').hidden=true;notice(error.message,true);}}}
 async function showCase(id){const item=currentItems.find(i=>i.productId==='mysteries'&&i.caseId===id&&i.status==='active');if(!item){$('account-case').hidden=true;notice('This case is not active on your account.',true);return;}if(!location.hash.startsWith('#products/mysteries')){history.replaceState(null,'','#products/mysteries/'+(item.free?'free':'purchased'));memberRoute();}const request=++caseRequest;const data=await api('files?case='+encodeURIComponent(id));if(request!==caseRequest)return;$('account-case').hidden=false;$('account-case-title').textContent=item.title;const area=$('account-case-files');area.replaceChildren();if(!data.files.length)area.append(element('p','Case files are being prepared. Please check back later.'));const order=['instructions','case-file','hints','solution'];for(const file of data.files.sort((a,b)=>order.indexOf(a.category)-order.indexOf(b.category))){const row=element('div','');row.className='account-file';row.append(element('strong',file.name));const link=element('a','Open PDF ↗');link.href='/api/download/'+encodeURIComponent(id)+'/'+file.id;link.target='_blank';link.rel='noopener';if(['hints','solution'].includes(file.category)){const details=element('details','');details.append(element('summary',file.category==='solution'?'Reveal solution (spoilers)':'Reveal hints (spoilers)'),link);row.append(details);}else row.append(link);area.append(row);}$('account-case').scrollIntoView({behavior:'smooth',block:'start'});}
 function wire(id,action){$(id).addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter||$(id).querySelector('button');button.disabled=true;notice('Working…');try{await action();}catch(error){notice(error.message,true);}finally{button.disabled=false;}});}
