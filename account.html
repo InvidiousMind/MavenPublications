@@ -97,12 +97,12 @@ function rebuiltProductCard(item){
  card.append(element('h3',item.title));
  const active=item.status==='active';
  const expired=item.status==='expired'&&item.expires!=null&&item.expires<=Date.now();
- const status=expired?'License expired':!item.ready?'Product in development':!active?'Access required':
+ const status=!item.ready?'Currently in development':expired?'License expired':!active?'Access required':
   item.vip?'Included with VIP':'License active until '+new Date(item.expires+10800000).toISOString().slice(0,10);
  card.append(element('p',status));
  if(active&&item.ready){
   const link=element('a',item.id==='seasons:host'?'Host Game ↗':item.id==='seasons:product'?'Play Solo ↗':'Open resource ↗');link.className='account-button';link.href=item.destination;card.append(link);
- }else if(!active){
+ }else if(!active&&item.ready){
   const button=element('button','Purchase license');button.type='button';button.className='account-button';
   const message=element('p','');message.setAttribute('role','status');
   button.onclick=()=>{message.textContent="Purchasing isn't available for this product yet.";};
@@ -111,12 +111,20 @@ function rebuiltProductCard(item){
  return card;
 }
 function renderRebuiltProducts(parts){
- const {items,nodes}=rebuiltProducts,mode=parts[1]==='other'?'other':'active';
+ const {items,nodes}=rebuiltProducts,mode=['other','expired'].includes(parts[1])?parts[1]:'active';
  const area=$('unlocked-products'),nav=$('member-product-tabs');
  area.replaceChildren();nav.replaceChildren();$('empty-products').hidden=true;
- collectionTabBar(nav,'Product access',[{key:'active',title:'Active Products',path:'active'},{key:'other',title:'Other Products',path:'other'}],mode);
+ collectionTabBar(nav,'Product access',[{key:'active',title:'Active Products',path:'active'},{key:'expired',title:'Expired Products',path:'expired'},{key:'other',title:'Other Products',path:'other'}],mode);
+ if(mode==='expired'){
+  const section=element('section','');section.className='collection-group';area.append(section);
+  const expired=items.filter(item=>item.status==='expired');
+  section.append(element('h3','Expired Products'));
+  const grid=element('div','');grid.className='unlocked-grid';grid.append(...expired.map(rebuiltProductCard));
+  if(expired.length)section.append(grid);else section.append(element('p','You have no expired products.'));
+  return;
+ }
  const roots=[...nodes.values()].filter(node=>node.parent===null);
- const root=roots.find(node=>node.id===parts[2])||roots[0];
+ const root=roots.find(node=>node.id===parts[2])||roots.find(node=>node.id===parts[1])||roots[0];
  collectionTabBar(nav,'Main products',roots.map(node=>({key:node.id,title:node.title,path:mode+'/'+node.id})),root?.id);
  const section=element('section','');section.className='collection-group';area.append(section);
  const grid=element('div','');grid.className='unlocked-grid';
@@ -125,7 +133,7 @@ function renderRebuiltProducts(parts){
   let selected=root.id;
   const ancestors=[mode,root.id];
   for(let depth=3;;depth++){
-   const categories=[...nodes.values()].filter(node=>node.parent===selected&&node.kind==='category');
+   const categories=[...nodes.values()].filter(node=>node.parent===selected&&node.kind==='category').sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}));
    if(!categories.length)break;
    const category=categories.find(node=>node.id===parts[depth])||categories[0];
    collectionTabBar(section,'Subcategories',categories.map(node=>({key:node.id,title:node.title,path:[...ancestors,node.id].join('/')})),category.id);
@@ -133,22 +141,17 @@ function renderRebuiltProducts(parts){
   }
   const scope=new Set(ancestors.slice(1));
   const available=items.filter(item=>scope.has(nodes.get(item.id)?.parent));
-  for(const item of available.filter(row=>mode==='other'?row.status==='other':row.status!=='other'))grid.append(rebuiltProductCard(item));
+  for(const item of available.filter(row=>row.status===mode))grid.append(rebuiltProductCard(item));
   if(!grid.childElementCount)section.append(element('p',available.length?'No apps in this view.':'Currently in development.'));
  }else section.append(element('p','Currently in development.'));
  if(grid.childElementCount)section.append(grid);
- const seasons=mode==='active'?items.filter(item=>item.status==='active'&&item.id.startsWith('seasons:')):[];
+ const seasons=mode==='active'&&/season/i.test(root?.title||'')?items.filter(item=>item.status==='active'&&item.id.startsWith('seasons:')&&!nodes.has(item.id)):[];
  if(seasons.length){
   section.append(element('h3','MAVEN Mystery Seasons'));
   const licences=element('div','');licences.className='unlocked-grid';
   licences.append(...seasons.map(rebuiltProductCard));section.append(licences);
  }
- const expired=mode==='active'?items.filter(item=>item.status==='expired'&&!nodes.has(item.id)):[];
- if(expired.length){
-  section.append(element('h3','Expired licenses and products in development'));
-  const history=element('div','');history.className='unlocked-grid';
-  history.append(...expired.map(rebuiltProductCard));section.append(history);
- }
+
 }
 function renderCollection(items,freeItems,cards,productTree=[]){
  const nodes=new Map(productTree.map(node=>[node.id,node]));
