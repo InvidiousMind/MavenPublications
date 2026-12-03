@@ -96,7 +96,8 @@ function rebuiltProductCard(item){
  const card=element('article','');card.className='unlocked-item';
  card.append(element('h3',item.title));
  const active=item.status==='active';
- const status=item.status==='expired'?'Expired':!item.ready?'Being prepared':!active?'Access required':
+ const expired=item.status==='expired'&&item.expires!=null&&item.expires<=Date.now();
+ const status=expired?'License expired':!item.ready?'Product in development':!active?'Access required':
   item.vip?'Included with VIP':'License active until '+new Date(item.expires+10800000).toISOString().slice(0,10);
  card.append(element('p',status));
  if(active&&item.ready){
@@ -144,7 +145,7 @@ function renderRebuiltProducts(parts){
  }
  const expired=mode==='active'?items.filter(item=>item.status==='expired'&&!nodes.has(item.id)):[];
  if(expired.length){
-  section.append(element('h3','Expired licenses'));
+  section.append(element('h3','Expired licenses and products in development'));
   const history=element('div','');history.className='unlocked-grid';
   history.append(...expired.map(rebuiltProductCard));section.append(history);
  }
