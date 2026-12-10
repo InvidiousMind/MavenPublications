@@ -1,5 +1,5 @@
 import {catalogueBackup} from './catalogue-backup.mjs';
-import {productRoots,catalogueApp,productNodeKey,archiveKey,findProductRoot,productArchived} from './product-tree.mjs';
+import {productRoots,catalogueApp,productNodeKey,archiveKey,findProductRoot,productArchived,compareMemberProducts} from './product-tree.mjs';
 import { seasonsRoute, seasonsHostAccess, seasonsProductAccess, yearFromNow } from './seasons.mjs';
 import {noteLevels,notePacks,noteProducts,isNotesProduct,noteSlots,validNotes,notesDestination} from './notes-catalogue.mjs';
 import {GOOGLE_CLIENT_ID,verifyGoogleCredential} from './google-identity.mjs';
@@ -91,9 +91,9 @@ export class CaseVault{
   if(!post){
    await this.ensureCases();
    const nodes=await this.productTree();
-   return json({catalogueVersion:this.rebuiltCatalogue?2:1,nodes:[...nodes.values()].map(node=>({...node,inactive:productArchived(nodes,node.id)}))});
+   return json({catalogueVersion:this.rebuiltCatalogue?2:1,nodes:[...nodes.values()].sort(compareMemberProducts).map(node=>({...node,inactive:productArchived(nodes,node.id)}))});
   }
-  const {action,id,parent=null,title:input,kind,description='',image}=await req.json();
+  const {action,id,parent=null,title:input,kind,description='',image,neighbor,direction,layout}=await req.json();
   const editing=action==='edit';
   const title=typeof input==='string'?input.trim():'';
   if((editing||kind==='product')&&(typeof description!=='string'||description.length>3000||
@@ -103,6 +103,30 @@ export class CaseVault{
    const nodes=await this.productTree(tx);
    const hasActiveSibling=(parent,title,exclude)=>[...nodes.values()].some(node=>
     node.id!==exclude&&!node.archived&&node.parent===parent&&node.title.toLowerCase()===title.toLowerCase());
+   if(action==='move-member-product'||action==='set-member-layout'){
+    const entry=nodes.get(id);
+    if(!this.rebuiltCatalogue||entry?.catalogueVersion!==2)return json({error:'Select an existing catalog entry.'},404);
+    if(action==='set-member-layout'){
+     if(!['product','category'].includes(entry.kind)||!['cards','list'].includes(layout))
+      return json({error:'Select a product or category and a layout.'},400);
+     const {archived,...persisted}=entry;
+     await tx.put(productNodeKey(id),{...persisted,memberLayout:layout});
+     return json({id});
+    }
+    if(!['up','down'].includes(direction))return json({error:'Choose a direction.'},400);
+    const siblings=[...nodes.values()].filter(node=>node.parent===entry.parent).sort(compareMemberProducts);
+    const index=siblings.findIndex(node=>node.id===id);
+    const target=index+(direction==='up'?-1:1);
+    if(!siblings[target]||siblings[target].id!==neighbor)
+     return json({error:'The display order changed. Reload the list and try again.'},409);
+    [siblings[index],siblings[target]]=[siblings[target],siblings[index]];
+    for(const [memberOrder,node] of siblings.entries()){
+     if(node.memberOrder===memberOrder)continue;
+     const {archived,...persisted}=node;
+     await tx.put(productNodeKey(node.id),{...persisted,memberOrder});
+    }
+    return json({id});
+   }
    if(action==='archive'||action==='restore'){
     const entry=nodes.get(id);
     if(!entry)return json({error:'Select an existing entry.'},404);
@@ -138,7 +162,7 @@ export class CaseVault{
   const [tree,grants,legacyTree,uploads]=await Promise.all([
    this.productTree(),this.activeGrants(s),this.productTree(this.db,true),this.db.list({prefix:'card-app:catalogue-app-'})
   ]);
-  const catalog=[...tree.values()].filter(node=>!productArchived(tree,node.id));
+  const catalog=[...tree.values()].filter(node=>!productArchived(tree,node.id)).sort(compareMemberProducts);
   const access=new Map();
   for(const {buyer} of grants){
    const productId=buyer.productId||'mysteries';
