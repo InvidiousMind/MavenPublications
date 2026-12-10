@@ -33,6 +33,7 @@ async function loadCases(){
  const grid=document.getElementById('cases');
  for(const entry of cases){
   const card=el('article','');
+  card.id=entry.caseId;
   card.append(el('h2',entry.title));
   if(entry.synopsis)card.append(el('p',entry.synopsis));
   for(const [category,title] of [['instructions','Instructions'],['case-file','Case files'],['hints','Hints'],['solution','Solution (spoilers)']]){
@@ -50,6 +51,7 @@ async function loadCases(){
   }
   grid.append(card);
  }
+ document.getElementById(location.hash.slice(1))?.scrollIntoView();
  document.getElementById('status').textContent=cases.length?'':'Case files are currently unavailable.';
 }
 loadCases().catch(error=>{document.getElementById('status').textContent=error.message;});
