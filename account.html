@@ -61,7 +61,12 @@ function itemCard(item){
  const card=element('article','');card.className='unlocked-item'+(item.status==='active'?'':' inactive');card.append(element('h3',item.title));
  const status=element('p',item.vip?'Included with VIP · No expiry':item.free?'Included with your MAVEN account':item.status==='active'?'Active':item.status==='expired'?'Expired':'Access revoked');status.className='status';card.append(status);
  if(item.expires)card.append(element('p','Access ends '+new Date(item.expires+10800000).toISOString().slice(0,10)));
- if(item.status==='active'&&item.ready){const link=element('a',item.productId==='mysteries'?'Open case files ↗':'Open product ↗');link.className='account-button';link.href=item.destination;card.append(link);}else if(item.status==='active')card.append(element('p','This app is being prepared. It will appear here when it is ready.'));
+ if(item.status==='active'&&item.ready){const link=element('a',item.productId==='mysteries'?'Open case files ↗':'Open product ↗');link.className='account-button';
+  const destination=new URL(item.destination,location.origin);
+  if(destination.origin===location.origin&&destination.pathname.startsWith('/play/catalogue-app-')){
+   destination.searchParams.set('return',location.hash);
+  }
+  link.href=destination.href;card.append(link);}else if(item.status==='active')card.append(element('p','This app is being prepared. It will appear here when it is ready.'));
  return card;
 }
 const memberViews=['overview','products','activate','settings'];
