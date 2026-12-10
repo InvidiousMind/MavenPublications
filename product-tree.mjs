@@ -23,3 +23,9 @@ export function productArchived(nodes,id){
   }
   return false;
 }
+
+const memberTitles = new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+export function compareMemberProducts(a,b){
+  const order=(a.memberOrder??Infinity)-(b.memberOrder??Infinity);
+  return order||memberTitles.compare(a.title,b.title)||a.id.localeCompare(b.id);
+}
