@@ -282,7 +282,7 @@ export class CaseVault{
  return json({...await response.json(),username:result.username,created:!!result.created,linked:!!result.linked},200,{'set-cookie':response.headers.get('set-cookie')});
  }
  async limited(req,kind){const ip=req.headers.get('CF-Connecting-IP')||'unknown';const key='rate:'+kind+':'+await hash(ip)+':'+Math.floor(Date.now()/900000);let n;await this.db.transaction(async tx=>{const r=await tx.get(key)||{count:0,expires:Date.now()+1800000};r.count++;n=r.count;await tx.put(key,r);});await this.db.setAlarm(Date.now()+3600000);return n>10;}
- async fetch(req){const path=new URL(req.url).pathname;if(path.startsWith('/api/seasons/'))return seasonsRoute(this,req);try{if(req.method==='POST'&&req.body){const reader=req.body.getReader(),parts=[],isCardUpload=path==='/api/admin/card-app',maxBytes=isCardUpload?maxCardBytes+65536:6*1024*1024;let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();return json({error:isCardUpload?'Choose a flashcards HTML app up to 20 MB.':'Request too large. Maximum PDF size is 5 MB.'},413);}parts.push(value);}const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}req=new Request(req,{body:bytes});}return await this.route(req);}catch(e){if(e instanceof SyntaxError)return json({error:'Invalid request.'},400);console.error('Case portal request failed');return json({error:'The request could not be completed. Please try again.'},500);}}
+ async fetch(req){const path=new URL(req.url).pathname;if(path.startsWith('/api/seasons/'))return seasonsRoute(this,req);try{if(req.method==='POST'&&req.body){const reader=req.body.getReader(),parts=[],isCardUpload=path==='/api/admin/card-app',maxBytes=isCardUpload?maxCardBytes+65536:6*1024*1024;let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();return json({error:isCardUpload?'HTML app exceeds the 20 MB upload limit.':'Request too large. Maximum PDF size is 5 MB.'},413);}parts.push(value);}const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}req=new Request(req,{body:bytes});}return await this.route(req);}catch(e){if(e instanceof SyntaxError)return json({error:'Invalid request.'},400);console.error('Case portal request failed');return json({error:'The request could not be completed. Please try again.'},500);}}
  async route(req){const u=new URL(req.url),p=u.pathname,post=req.method==='POST';if(!['GET','POST'].includes(req.method))return json({error:'Method not allowed.'},405);
  if(post&&req.headers.get('origin')!==u.origin)return json({error:'Request origin rejected.'},403);
  if(post&&p!=='/api/admin/card-app'&&Number(req.headers.get('content-length')||0)>6*1024*1024)return json({error:'File exceeds 5 MB.'},413);
@@ -462,7 +462,39 @@ export class CaseVault{
   });
   return created?json({id},201):json({error:'This item already exists in the section.'},409);
  }
- if(p==='/api/admin/card-app'){const productId=u.searchParams.get('product');if(!Object.hasOwn(cardProducts,productId)&&!(cardItemId.test(productId)&&await this.db.get('card-item:'+productId))&&!(catalogueApp.test(productId)&&await this.db.get(productNodeKey(productId))))return json({error:'Select a MAVEN Cards collection.'},400);const key='card-app:'+productId;if(!post){const meta=await this.db.get(key);return json({ready:!!meta,updated:meta?.updated||null});}const form=await req.formData(),file=form.get('file');if(!file||typeof file.arrayBuffer!=='function'||!String(file.name).toLowerCase().endsWith('.html')||file.size===0||file.size>maxCardBytes)return json({error:'Choose a flashcards HTML app up to 20 MB.'},400);const bytes=new Uint8Array(await file.arrayBuffer()),html=new TextDecoder().decode(bytes);if(!/<html[\s>]/i.test(html)||(!catalogueApp.test(productId)&&!/<script[\s>]/i.test(html)))return json({error:'Choose a complete HTML app.'},400);const meta={version:random(),size:bytes.length,chunks:Math.ceil(bytes.length/65536),updated:Date.now()};await this.db.transaction(async tx=>{const old=await tx.get(key);for(let i=0;i<meta.chunks;i++)await tx.put('card-app-chunk:'+meta.version+':'+i,bytes.slice(i*65536,(i+1)*65536));await tx.put(key,meta);if(old)for(let i=0;i<old.chunks;i++)await tx.delete('card-app-chunk:'+old.version+':'+i);});return json({ok:true,ready:true});}
+ if(p==='/api/admin/card-app'){
+  const productId=u.searchParams.get('product');
+  const managedApp=catalogueApp.test(productId);
+  if(!Object.hasOwn(cardProducts,productId)&&!(cardItemId.test(productId)&&await this.db.get('card-item:'+productId))&&!(managedApp&&await this.db.get(productNodeKey(productId))))
+   return json({error:'Select an existing HTML app.'},400);
+  const key='card-app:'+productId;
+  if(!post){
+   const meta=await this.db.get(key);
+   return json({ready:!!meta,updated:meta?.updated||null});
+  }
+  let bytes;
+  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()==='text/html'){
+   bytes=new Uint8Array(await req.arrayBuffer());
+  }else{
+   const file=(await req.formData()).get('file');
+   if(!file||typeof file.arrayBuffer!=='function'||!/\.html$/i.test(file.name))
+    return json({error:'Select an HTML file ending in .html.'},400);
+   if(file.size>maxCardBytes)return json({error:'HTML app exceeds the 20 MB upload limit.'},413);
+   bytes=new Uint8Array(await file.arrayBuffer());
+  }
+  if(!bytes.length)return json({error:'The uploaded file is empty. Download a fresh copy and select it again.'},400);
+  if(bytes.length>maxCardBytes)return json({error:'HTML app exceeds the 20 MB upload limit.'},413);
+  const html=new TextDecoder().decode(bytes);
+  if(!/<html[\s>]/i.test(html)||(!managedApp&&!/<script[\s>]/i.test(html)))return json({error:'Choose a complete HTML app.'},400);
+  const meta={version:random(),size:bytes.length,chunks:Math.ceil(bytes.length/65536),updated:Date.now()};
+  await this.db.transaction(async tx=>{
+   const old=await tx.get(key);
+   for(let i=0;i<meta.chunks;i++)await tx.put('card-app-chunk:'+meta.version+':'+i,bytes.slice(i*65536,(i+1)*65536));
+   await tx.put(key,meta);
+   if(old)for(let i=0;i<old.chunks;i++)await tx.delete('card-app-chunk:'+old.version+':'+i);
+  });
+  return json({ok:true,ready:true});
+ }
  if(p==='/api/admin/game'){const gameId=u.searchParams.get('product')||'speaking-jeopardy';if(!Object.hasOwn(gameProducts,gameId))return json({error:'Select a MAVEN Speaking Jeopardy level.'},400);if(!post){const game=await this.db.get('game:'+gameId);return json({ready:!!game,updated:game?.updated||null});}
  {const form=await req.formData(),file=form.get('file');if(!file||typeof file.arrayBuffer!=='function'||!String(file.name).toLowerCase().endsWith('.html')||file.size===0||file.size>2*1024*1024)return json({error:'Choose an HTML game file up to 2 MB.'},400);const bytes=new Uint8Array(await file.arrayBuffer()),html=new TextDecoder().decode(bytes);if(!/<html[\s>]/i.test(html)||!html.includes('MAVEN')||!html.includes('Jeopardy')||!html.includes('<script'))return json({error:'Choose the MAVEN Speaking Jeopardy HTML game file.'},400);const version=random(),meta={version,size:bytes.length,chunks:Math.ceil(bytes.length/65536),updated:Date.now()};await this.db.transaction(async tx=>{const old=await tx.get('game:'+gameId);for(let i=0;i<meta.chunks;i++)await tx.put('game-chunk:'+version+':'+i,bytes.slice(i*65536,(i+1)*65536));await tx.put('game:'+gameId,meta);if(old)for(let i=0;i<old.chunks;i++)await tx.delete('game-chunk:'+old.version+':'+i);});return json({ok:true,ready:true});}}
  if(p==='/api/admin/cases'&&!post){await this.ensureCases();const tree=await this.productTree(),records=await this.db.list({prefix:'case:',limit:500});return json({cases:sortCases(Array.from(records.values()))});}
