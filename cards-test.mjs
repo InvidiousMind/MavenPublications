@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import worker,{CaseVault} from './worker.mjs';
 class Storage{m=new Map();async get(k){return structuredClone(this.m.get(k));}async put(k,v){this.m.set(k,structuredClone(v));}async delete(k){return this.m.delete(k);}async list({prefix='',limit=10000}={}){return new Map([...this.m].filter(([k])=>k.startsWith(prefix)).slice(0,limit));}async transaction(f){return f(this);}async setAlarm(){}}
 const storage=new Storage(),vault=new CaseVault({storage,blockConcurrencyWhile:f=>f()},{ADMIN_BOOTSTRAP_CODE:'Test-Cards-admin-123456'});let ip=0;
-async function call(path,data,token){const headers={origin:'https://maven.test','CF-Connecting-IP':String(++ip)};if(token)headers.cookie=token;if(data&&!(data instanceof FormData))headers['content-type']='application/json';return vault.fetch(new Request('https://maven.test'+path,{method:data?'POST':'GET',headers,body:data instanceof FormData?data:data?JSON.stringify(data):undefined}));}
+async function call(path,data,token){const headers={origin:'https://maven.test','CF-Connecting-IP':String(++ip)};if(token)headers.cookie=token;if(data&&!(data instanceof FormData))headers['content-type']=data instanceof Blob?data.type:'application/json';return vault.fetch(new Request('https://maven.test'+path,{method:data?'POST':'GET',headers,body:data instanceof FormData||data instanceof Blob?data:data?JSON.stringify(data):undefined}));}
 const take=r=>r.headers.get('set-cookie').split(';')[0];let r=await call('/api/login',{role:'admin',code:'Test-Cards-admin-123456'});const admin=take(r),sessions=new Map();
 for(const id of ['maven-talks','maven-sat','maven-toefl','maven-ielts']){
  assert.equal((await call('/play/'+id)).status,303);
@@ -153,16 +153,22 @@ const setModernAccess=async expiresOn=>{
   changes:[{key:'app:'+modernApp,enabled:true,expiresOn}]},admin);
 };
 assert.equal((await setModernAccess('2099-01-01')).status,200);
-assert.equal((await (await call('/play/'+modernApp,undefined,member)).text()),'<html>first</html>');
+const resourcePage=await (await call('/play/'+modernApp,undefined,member)).text();
+assert.match(resourcePage,/Back to My Products/);
+assert.equal(await (await call('/play/'+modernApp+'?view=content',undefined,member)).text(),'<html>first</html>');
 const activeUntil=(await dashboard(member)).items.find(item=>item.id===modernApp).expires;
 const grantRows=await vault.activeGrants({role:'customer',userId:memberId});
 const {codeHash,buyer}=grantRows.find(({buyer})=>buyer.productId===modernApp);
 await storage.put('buyer:'+codeHash,{...buyer,expires:Date.now()-1000});
-assert.equal((await uploadModern('<html>replacement</html>')).status,200);
+const replacementHtml=new Blob(['<html>replacement</html>'],{type:'text/html'});
+const uploadPath='/api/admin/card-app?product='+modernApp;
+assert.equal((await call(uploadPath,replacementHtml,member)).status,403);
+assert.equal((await call(uploadPath,new Blob([],{type:'text/html'}),admin)).status,400);
+assert.equal((await call(uploadPath,replacementHtml,admin)).status,200);
 assert.equal((await dashboard(member)).items.find(item=>item.id===modernApp).status,'expired');
 assert.equal((await call('/play/'+modernApp,undefined,member)).status,403);
 assert.equal((await setModernAccess('2099-02-01')).status,200);
-assert.equal((await (await call('/play/'+modernApp,undefined,member)).text()),'<html>replacement</html>');
+assert.equal((await (await call('/play/'+modernApp+'?view=content',undefined,member)).text()),'<html>replacement</html>');
 assert.ok((await dashboard(member)).items.find(item=>item.id===modernApp).expires>activeUntil);
 assert.equal((await call(products,{action:'archive',id:modernRoot},admin)).status,200);
 assert.deepEqual(await publicTree(),[]);
